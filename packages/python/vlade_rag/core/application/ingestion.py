@@ -6,7 +6,7 @@ import hashlib
 import re
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -15,6 +15,7 @@ from vlade_rag.core.application.mime import resolve_mime_type
 from vlade_rag.core.domain import (
     AuditEvent,
     Chunk,
+    ChunkDraft,
     Document,
     EmbeddingSpaceChanged,
     IngestionJob,
@@ -91,6 +92,33 @@ def normalize_parsed(parsed: ParsedDocument, normalizer: TextNormalizer) -> Pars
         sections=sections,
         metadata=parsed.metadata,
     )
+
+
+async def _apply_parsed_title(
+    deps: Dependencies,
+    ctx: TenantContext,
+    job: IngestionJob,
+    document: Document,
+    parsed: ParsedDocument,
+) -> Document:
+    """Use the OKF ``title`` when the client did not send a title (ADR-0033)."""
+    okf_title = str(parsed.metadata.get("okf_title") or "").strip()[:500]
+    if not okf_title or job.input.get("title_explicit") or okf_title == document.title:
+        return document
+    return await deps.repository.rename_document(ctx, document.id, okf_title)
+
+
+def _with_parsed_metadata(
+    drafts: list[ChunkDraft], parsed: Metadata, client: Metadata
+) -> list[ChunkDraft]:
+    """Copy the parser metadata (OKF ``okf_*`` keys) to each chunk, for filters.
+
+    The metadata the client sent with the document wins over a parser key with the same name.
+    """
+    extra = {key: value for key, value in parsed.items() if key not in client}
+    if not extra:
+        return drafts
+    return [replace(draft, metadata={**extra, **draft.metadata}) for draft in drafts]
 
 
 def _audit(ctx: TenantContext, action: str, outcome: str, **kw: object) -> AuditEvent:
@@ -236,6 +264,8 @@ class SubmitIngestion:
                 "version_id": str(version.id),
                 "filename": raw.filename,
                 "mime_type": mime_type,
+                # An explicit title wins over the title of the OKF frontmatter.
+                "title_explicit": title is not None,
             },
         )
         self.deps.metrics.counter(
@@ -413,11 +443,16 @@ class RunIngestionJob:
             normalized = normalize_parsed(parsed, deps.normalizer)
             if not normalized.text:
                 raise InvalidArgument("The document has no text.")
+            document = await _apply_parsed_title(deps, ctx, job, document, normalized)
         async with self._step(ctx, job, "chunk", document_id):
             override = job.input.get("chunking")
             cfg = ChunkingConfig.model_validate(override) if override else kb.config.chunking
-            drafts = deps.chunker.split(
-                normalized, ChunkingParams(cfg.strategy, cfg.max_tokens, cfg.overlap_tokens)
+            drafts = _with_parsed_metadata(
+                deps.chunker.split(
+                    normalized, ChunkingParams(cfg.strategy, cfg.max_tokens, cfg.overlap_tokens)
+                ),
+                normalized.metadata,
+                document.metadata,
             )
             chunks = await repo.save_chunks(ctx, version, drafts, language=kb.language)
             await deps.object_storage.put(

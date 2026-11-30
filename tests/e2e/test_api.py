@@ -509,3 +509,66 @@ def test_wiki_write_returns_the_stored_page(api: Api) -> None:
     assert written.json() == read.json()
     assert written.json()["content"].startswith("---\n")
     assert "generated:" in written.json()["content"]
+
+
+DOC_OKF = """---
+type: concept
+title: Política de devolução
+tags: [pos-venda, devolucao]
+status: stable
+---
+
+# Devolução
+
+O cliente pode devolver o produto em até sete dias corridos.
+"""
+
+
+def test_okf_frontmatter_reaches_title_and_chunk_metadata(api: Api) -> None:
+    """ADR-0033: the OKF fields become document title and filterable chunk metadata."""
+    r = api.client.post(
+        "/v1/knowledge-bases",
+        json={"slug": "okf", "name": "OKF", "config": KB_CONFIG},
+        headers=api.admin,
+    )
+    assert r.status_code == 201, r.text
+    upload = partial(api.client.post, "/v1/knowledge-bases/okf/documents", headers=api.admin)
+    okf = upload(
+        files={"file": ("devolucao.md", DOC_OKF.encode(), "text/markdown")},
+        data={"metadata": json.dumps({"okf_status": "client"})},
+    )
+    explicit = upload(
+        files={"file": ("outra.md", DOC_OKF.encode(), "text/markdown")},
+        data={"title": "Título do cliente"},
+    )
+    assert okf.status_code == explicit.status_code == 202, (okf.text, explicit.text)
+    assert api.drain() == 2
+
+    def title(response: Any) -> str:
+        doc_id = response.json()["document_id"]
+        url = f"/v1/knowledge-bases/okf/documents/{doc_id}"
+        return str(api.client.get(url, headers=api.reader).json()["title"])
+
+    assert title(okf) == "Política de devolução"  # from the frontmatter
+    assert title(explicit) == "Título do cliente"  # an explicit title wins
+
+    def search(filters: dict[str, Any]) -> list[dict[str, Any]]:
+        body = {"query": "devolver o produto", "filters": filters}
+        found = api.client.post("/v1/knowledge-bases/okf/search", json=body, headers=api.reader)
+        assert found.status_code == 200, found.text
+        return list(found.json()["results"])
+
+    hits = search({"okf_type": "concept"})
+    assert {h["document_id"] for h in hits} == {
+        okf.json()["document_id"],
+        explicit.json()["document_id"],
+    }
+    by_doc = {h["document_id"]: h for h in hits}
+    meta = by_doc[okf.json()["document_id"]]["metadata"]
+    assert meta["okf_tags"] == ["pos-venda", "devolucao"]
+    assert meta["okf_status"] == "client"  # the client metadata wins over the frontmatter
+    assert by_doc[okf.json()["document_id"]]["document_title"] == "Política de devolução"
+    assert "---" not in by_doc[okf.json()["document_id"]]["text"]
+    assert [h["document_id"] for h in search({"okf_status": "client"})] == [
+        okf.json()["document_id"]
+    ]

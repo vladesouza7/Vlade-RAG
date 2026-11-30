@@ -198,6 +198,10 @@ class KnowledgeRepository(Protocol):
         metadata: Metadata,
     ) -> Document: ...
     async def get_document(self, ctx: TenantContext, document_id: UUID) -> Document: ...
+    async def rename_document(self, ctx: TenantContext, document_id: UUID, title: str) -> Document:
+        """Change the title of a document. Raises ``NotFound`` if it does not exist."""
+        ...
+
     async def find_document(
         self, ctx: TenantContext, *, knowledge_base_id: UUID, external_id: str
     ) -> Document | None:

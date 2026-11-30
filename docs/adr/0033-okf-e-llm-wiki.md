@@ -14,7 +14,7 @@ O Open Knowledge Format (OKF) v0.2 dá o formato desses arquivos. A especificaç
 ## Decisão
 
 1. O módulo `vlade_rag.okf` lê e escreve conceitos OKF v0.2. Ele usa PyYAML pelo extra `okf`, com licença MIT. Sem o extra, o módulo importa, mas as chamadas de leitura e escrita avisam que falta o extra.
-2. O parser de Markdown aproveita o frontmatter OKF. Os campos entram nos metadados do documento com o prefixo `okf_`. O texto indexado fica sem o frontmatter.
+2. O parser de Markdown aproveita o frontmatter OKF. Os campos entram nos metadados de cada trecho do documento com o prefixo `okf_`, e os filtros de busca leem esses campos. Uma chave dos metadados que o cliente envia tem prioridade sobre a chave do frontmatter com o mesmo nome. O campo `title` do frontmatter dá o título do documento quando o cliente não envia um título. O texto indexado fica sem o frontmatter. Correção de 2026-11-30: a primeira versão lia os campos, mas a ingestão não gravava os campos nem o título.
 3. O port `WikiStore` guarda páginas por tenant e por base. O adapter padrão usa o sistema de arquivos em `VLADE_WIKI__ROOT`. O adapter em memória serve para testes. O grafo e a wiki ficam desligados por padrão.
 4. Os casos de uso de `core/application/wiki.py` cobrem leitura, escrita, exclusão, geração e lint. A geração recupera trechos da base, chama o LLM com o prompt `wiki_synthesis` e grava uma página com citações ligadas aos documentos de origem.
 5. O lint confere links quebrados, páginas órfãs, `stale_after` vencido e a presença de `index.md` e `log.md`. Ele não usa LLM. A detecção de contradições entre páginas fica para uma versão futura.

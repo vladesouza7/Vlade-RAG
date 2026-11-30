@@ -478,6 +478,19 @@ class PostgresKnowledgeRepository:
             raise NotFound("Document does not exist.")
         return _document(row)
 
+    async def rename_document(self, ctx: TenantContext, document_id: UUID, title: str) -> Document:
+        async with self.db.tenant(ctx) as conn:
+            row = await conn.fetchrow(
+                "UPDATE documents SET title = $3, updated_at = now() "
+                "WHERE tenant_id = $1 AND id = $2 RETURNING *",
+                ctx.tenant_id,
+                document_id,
+                title,
+            )
+        if row is None:
+            raise NotFound("Document does not exist.")
+        return _document(row)
+
     async def create_version(
         self,
         ctx: TenantContext,

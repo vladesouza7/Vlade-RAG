@@ -394,6 +394,13 @@ class MemoryKnowledgeRepository:
             raise NotFound("Document does not exist.")
         return doc
 
+    async def rename_document(self, ctx: TenantContext, document_id: UUID, title: str) -> Document:
+        data = self.store.data(ctx)
+        doc = await self.get_document(ctx, document_id)
+        renamed = replace(doc, title=title, updated_at=_now())
+        data.documents[document_id] = renamed
+        return renamed
+
     async def create_version(
         self,
         ctx: TenantContext,
