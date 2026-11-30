@@ -2,7 +2,7 @@
 
 Este manual ajuda você a entender o Vlade-RAG e a fazer um primeiro teste. O texto usa linguagem simples e parte do zero.
 
-> Situação do projeto em 24/11/2026: fase 5 (Extensões) em andamento. O projeto concluiu as fases 0 e 4. A equipe integrou as fases 1, 2 e 3 na branch `homolog`. Veja o [roadmap](ROADMAP.md).
+> Situação do projeto em 30/11/2026: fase 6 (Conhecimento estruturado) em andamento. O projeto concluiu as fases 0 e 4. A equipe integrou as fases 1, 2, 3, 5 e a parte pronta da fase 6 na branch `homolog`. Algumas dessas fases ainda têm critérios de aceite pendentes. A fase 6 traz o grafo de conhecimento com LightRAG, o OKF v0.2 e a LLM-Wiki. Veja o [roadmap](ROADMAP.md).
 
 ## 1. O que é o Vlade-RAG
 
@@ -130,6 +130,20 @@ curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
 A resposta traz o texto gerado e as citações. A citação aponta para o trecho do `manual.md` que contém o prazo de entrega.
 
 Você também pode fazer os passos 4, 5 e 6 no navegador. Abra `http://localhost:8000/docs`, clique em **Authorize**, informe a chave e use o botão **Try it out** de cada endpoint.
+
+### Opcional — Grafo de conhecimento e LLM-Wiki
+
+Não use estes recursos no primeiro teste. Eles ficam desligados por padrão.
+
+O grafo de conhecimento (LightRAG) extrai entidades e relações dos documentos. A extração chama o LLM em cada trecho, então o custo é alto. Para ligar o grafo:
+
+1. Defina `VLADE_GRAPH_DB_PASSWORD` no `.env` antes do primeiro `up`. O PostgreSQL cria a base `vlade_graph` só num volume novo.
+2. Defina `VLADE_GRAPH__DATABASE_URL` com a mesma senha. O `.env.example` mostra o formato.
+3. Na configuração da base, defina `graph.enabled` como `true` e `graph.model` com o modelo de extração.
+
+A LLM-Wiki gera páginas OKF por base de conhecimento. As variáveis `VLADE_WIKI__*` ligam a wiki quando a API roda fora do Docker. O Compose ainda não envia essas variáveis ao container da API.
+
+O [guia de implantação](operacao/implantacao.md) e a [arquitetura](ARCHITECTURE.md) explicam os detalhes.
 
 ## 6. Como verificar o resultado
 
