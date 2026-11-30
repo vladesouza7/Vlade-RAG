@@ -4,6 +4,11 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 
 ## [Não publicado]
 
+### Corrigido
+
+- O Compose não enviava as variáveis `VLADE_WIKI__*` aos containers, e a LLM-Wiki não ligava no Docker. Agora o bloco de ambiente comum envia `VLADE_WIKI__ENABLED` e `VLADE_WIKI__MAX_SOURCES` e fixa `VLADE_WIKI__ROOT` em `/data/wiki`. A API e o servidor MCP montam o volume `wikidata` nesse diretório, e a imagem cria o diretório com o usuário `vlade`.
+- O serviço `mcp` do Compose não montava os volumes `objects` e `graphdata`. Com o armazenamento em arquivos, o worker não lia um documento enviado por `vlade_ingest_document`. Agora o `mcp` monta os mesmos volumes da API.
+
 ### Adicionado
 
 - OKF v0.2 e LLM-Wiki (fase 6, tarefas 6.10 e 6.12, ADR-0033): módulo `vlade_rag.okf` no extra `okf` (PyYAML), com parser, escritor e verificação de conformidade. O parser de Markdown guarda o frontmatter OKF nos metadados do documento. Novo port `WikiStore`, com adapters de sistema de arquivos e memória. Casos de uso de leitura, escrita, exclusão, geração e lint de páginas. Rotas `GET` e `POST /v1/knowledge-bases/{kb}/wiki/pages`, `POST /v1/knowledge-bases/{kb}/wiki/lint` e `POST /v1/knowledge-bases/{kb}/wiki/synthesize`. Ferramentas MCP `vlade_wiki_read`, `vlade_wiki_lint`, `vlade_wiki_write` e `vlade_wiki_synthesize` (contrato MCP 1.2.0). A wiki fica desligada por padrão, com `VLADE_WIKI__ENABLED` e `VLADE_WIKI__ROOT`.

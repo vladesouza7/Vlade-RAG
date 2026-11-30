@@ -34,6 +34,8 @@ cp .env.example .env
 | `VLADE_SOURCES__ALLOWED_DOMAINS` | Domínios permitidos para `https://` e para o conector de sites (ADR-0028) |
 | `VLADE_SOURCES__WEB__SEEDS`, `VLADE_SOURCES__GOOGLE_DRIVE__ACCESS_TOKEN`, `VLADE_SOURCES__SQL__URL` | Ligam os conectores de origem (ADR-0029) |
 | `VLADE_CACHE__SEMANTIC__*` | Ligam e ajustam o cache semântico de consultas (ADR-0030) |
+| `VLADE_GRAPH_DB_PASSWORD` e `VLADE_GRAPH__DATABASE_URL` | Criam e ligam a base do grafo de conhecimento (ADR-0032). Defina a senha antes do primeiro `up` |
+| `VLADE_WIKI__ENABLED` e `VLADE_WIKI__MAX_SOURCES` | Ligam e ajustam a LLM-Wiki na API e no MCP (ADR-0033). No Compose, as páginas ficam no volume `wikidata` |
 
 Gere senhas e pepper com um gerador aleatório. Nunca use os valores do `.env.example` em `prod`. O Compose usa `admin` como senha do Grafana quando `GRAFANA_ADMIN_PASSWORD` está vazia. Troque essa senha antes de subir o perfil `prod`.
 
@@ -147,11 +149,11 @@ O Kestra roda os flows de ingestão, reindexação, avaliação e backup. Os arq
 4. Confira `/health/ready` e os dashboards.
 5. Se o release mudou embeddings ou chunking, faça uma reindexação. Use `POST /v1/knowledge-bases/{kb}/reindex` com `confirm`. A busca continua durante a reindexação.
 
-O Compose mantém os volumes `pgdata`, `objects`, `prometheusdata`, `lokidata`, `tempodata` e `grafanadata`. Não use `down --volumes` em produção.
+O Compose mantém os volumes `pgdata`, `objects`, `graphdata`, `wikidata`, `prometheusdata`, `lokidata`, `tempodata` e `grafanadata`. Não use `down --volumes` em produção.
 
 ## Backup e restauração
 
-O flow `backup` do Kestra copia o banco e os objetos. Guarde as cópias fora do host. O `.env` contém senhas, mas não faz parte do backup do banco. Guarde-o em um cofre separado.
+O flow `backup` do Kestra copia o banco e os objetos. Guarde as cópias fora do host. O flow não copia o volume `wikidata`. Se a LLM-Wiki está ligada, copie esse volume também. O `.env` contém senhas, mas não faz parte do backup do banco. Guarde-o em um cofre separado.
 
 Para restaurar, pare a API e o worker. Restaure o PostgreSQL e o bucket de objetos. Depois suba os serviços e rode `vlade-rag db upgrade`. Confira a saúde e uma busca em cada base.
 

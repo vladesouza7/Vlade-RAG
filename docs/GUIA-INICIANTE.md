@@ -141,7 +141,7 @@ O grafo de conhecimento (LightRAG) extrai entidades e relações dos documentos.
 2. Defina `VLADE_GRAPH__DATABASE_URL` com a mesma senha. O `.env.example` mostra o formato.
 3. Na configuração da base, defina `graph.enabled` como `true` e `graph.model` com o modelo de extração.
 
-A LLM-Wiki gera páginas OKF por base de conhecimento. As variáveis `VLADE_WIKI__*` ligam a wiki quando a API roda fora do Docker. O Compose ainda não envia essas variáveis ao container da API.
+A LLM-Wiki gera páginas OKF por base de conhecimento. Para ligar a wiki, defina `VLADE_WIKI__ENABLED=true` no `.env` e suba a API de novo. A API e o servidor MCP gravam as páginas no volume `wikidata`.
 
 O [guia de implantação](operacao/implantacao.md) e a [arquitetura](ARCHITECTURE.md) explicam os detalhes.
 

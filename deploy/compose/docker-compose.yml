@@ -22,6 +22,10 @@ x-app-env: &app-env
   # Example: postgresql://vlade_graph:<VLADE_GRAPH_DB_PASSWORD>@postgres:5432/vlade_graph
   VLADE_GRAPH__DATABASE_URL: ${VLADE_GRAPH__DATABASE_URL:-}
   VLADE_GRAPH__WORKING_DIR: /data/graph
+  # LLM-Wiki with OKF v0.2 (phase 6, ADR-0033). Off by default. The pages live in the wikidata volume.
+  VLADE_WIKI__ENABLED: ${VLADE_WIKI__ENABLED:-false}
+  VLADE_WIKI__ROOT: /data/wiki
+  VLADE_WIKI__MAX_SOURCES: ${VLADE_WIKI__MAX_SOURCES:-8}
   VLADE_PROVIDERS__GEMINI__API_KEY: ${GEMINI_API_KEY:-}
   VLADE_PROVIDERS__GEMINI__EMBEDDING_DIMENSIONS: ${GEMINI_EMBEDDING_DIMENSIONS:-false}
   # Vector index: "postgres" (pgvector, the default) or "qdrant" (ADR-0004).
@@ -78,6 +82,7 @@ services:
     volumes:
       - objects:/data/objects
       - graphdata:/data/graph
+      - wikidata:/data/wiki
     ports:
       - "127.0.0.1:${VLADE_API_HOST_PORT:-8000}:8000"
     extra_hosts:
@@ -127,6 +132,12 @@ services:
       <<: *app-env
     ports:
       - "127.0.0.1:${VLADE_MCP_HOST_PORT:-8765}:8765"
+    # Same volumes as the API: vlade_ingest_document stores files the worker reads,
+    # vlade_search_graph opens the LightRAG working dir, and the wiki tools write pages.
+    volumes:
+      - objects:/data/objects
+      - graphdata:/data/graph
+      - wikidata:/data/wiki
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -409,6 +420,7 @@ services:
 volumes:
   pgdata:
   graphdata:
+  wikidata:
   objects:
   s3data:
   qdrantdata:

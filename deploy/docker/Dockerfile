@@ -43,7 +43,7 @@ RUN uv pip install --system --no-cache --no-deps /wheels/*.whl ./packages/python
  && rm -rf /wheels /root/.cache
 
 RUN useradd --system --uid 10001 --no-create-home vlade \
- && mkdir -p /data/objects /data/graph && chown -R vlade /data
+ && mkdir -p /data/objects /data/graph /data/wiki && chown -R vlade /data
 USER vlade
 
 ENV VLADE_API__HOST=0.0.0.0 \
