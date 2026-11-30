@@ -4,6 +4,12 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 
 ## [Não publicado]
 
+### Segurança
+
+- Injeção de prompt por documento: o texto de um trecho com `</source>` fechava o bloco dele no prompt. O texto seguinte ficava fora das fontes, e o modelo podia ler esse texto como instrução. Um bloco `<source>` falso também era possível. Agora `format_sources` troca o `<` dessas tags por `&lt;` no texto do trecho, na pergunta e no tema da wiki. A síntese da wiki usa a mesma função e agora também aplica escape ao título do documento. O banco guarda o texto original.
+- O servidor MCP agora avisa o agente cliente que o texto dos documentos, dos trechos, do grafo e da wiki é dado, não instrução. O aviso está nas instruções do servidor, nas descrições de `vlade_search`, `vlade_get_document` e `vlade_wiki_read` e nos prompts MCP (contrato MCP 1.2.1).
+- O app `examples/chat-streamlit` mostrava a resposta e os trechos com Markdown completo. Uma imagem na resposta ou num trecho fazia o navegador acessar uma URL externa, e essa URL podia levar dados. Agora o app aplica escape a todo `[`. Assim o Markdown não tem imagens, links nem definições de referência.
+
 ### Corrigido
 
 - A síntese de páginas da wiki gravava uma página sem corpo quando o modelo devolvia um texto vazio. Isso acontece com rotas gratuitas, como `openrouter/free`. A página anterior era perdida. Agora `POST /v1/knowledge-bases/{kb}/wiki/synthesize` e `vlade_wiki_synthesize` devolvem `unavailable` (HTTP 503, `retryable`) e não mudam a página.

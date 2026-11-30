@@ -10,6 +10,7 @@ Este app é um cliente da API REST do Vlade-RAG. Ele serve para simular o uso do
 - Lista os arquivos da base. Você marca os arquivos que o chat usa.
 - Apaga um arquivo depois de uma confirmação.
 - Mostra a resposta em streaming, com as fontes, o trecho citado, o modelo e os tokens.
+- Não mostra imagens nem links da resposta e dos trechos. Um documento malicioso pode pedir ao modelo uma imagem com uma URL externa, e o navegador acessaria essa URL. O app mostra o texto do link e a URL como texto.
 
 ## Pré-requisitos
 

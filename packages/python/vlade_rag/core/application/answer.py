@@ -73,13 +73,25 @@ def assemble_context(candidates: Sequence[ScoredChunk], max_tokens: int) -> list
     return selected
 
 
+# "<source", "</source" and variants with spaces or another case. The text of a chunk cannot
+# open or close a source block: its "<" becomes "&lt;" (ARCHITECTURE 11.4).
+_SOURCE_TAG = re.compile(r"<(?=\s*/?\s*source\b)", re.IGNORECASE)
+
+
+def neutralize_source_tags(text: str) -> str:
+    """Make every ``<source>`` or ``</source>`` tag of untrusted text inert."""
+    return _SOURCE_TAG.sub("&lt;", text)
+
+
 def format_sources(context: Sequence[ScoredChunk]) -> str:
+    """The ``<source>`` blocks of a prompt. The chunk text and the title are data, not tags."""
     parts = []
     for number, item in enumerate(context, start=1):
         chunk = item.chunk
         page = f' page="{chunk.page}"' if chunk.page is not None else ""
         title = escape(chunk.document_title, quote=True)
-        parts.append(f'<source id="{number}" document="{title}"{page}>\n{chunk.text}\n</source>')
+        text = neutralize_source_tags(chunk.text)
+        parts.append(f'<source id="{number}" document="{title}"{page}>\n{text}\n</source>')
     return "\n\n".join(parts)
 
 
@@ -313,7 +325,8 @@ class AnswerQuery:
             Message(
                 "user",
                 prepared.template.render_user(
-                    sources=format_sources(context), question=prepared.query.text
+                    sources=format_sources(context),
+                    question=neutralize_source_tags(prepared.query.text),
                 ),
             ),
         ]

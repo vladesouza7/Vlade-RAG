@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from vlade_rag.core.application.answer import format_sources, neutralize_source_tags
 from vlade_rag.core.application.deps import Dependencies
 from vlade_rag.core.application.search import Search
 from vlade_rag.core.domain import (
@@ -74,16 +75,8 @@ def _source_of(chunk: ScoredChunk, number: int, slug: str) -> WikiSource:
 
 
 def _format_sources(results: list[ScoredChunk], kb_slug: str) -> tuple[str, tuple[WikiSource, ...]]:
-    parts = []
-    for number, item in enumerate(results, start=1):
-        chunk = item.chunk
-        page = f' page="{chunk.page}"' if chunk.page is not None else ""
-        parts.append(
-            f'<source id="{number}" document="{chunk.document_title}"{page}>\n'
-            f"{chunk.text}\n</source>"
-        )
     sources = tuple(_source_of(item, i, kb_slug) for i, item in enumerate(results, 1))
-    return "\n\n".join(parts), sources
+    return format_sources(results), sources
 
 
 async def _update_index(
@@ -250,7 +243,9 @@ class SynthesizeWikiPage:
                 Message(role="system", content=template.system),
                 Message(
                     role="user",
-                    content=template.render_user(sources=sources_text, subject=subject),
+                    content=template.render_user(
+                        sources=sources_text, subject=neutralize_source_tags(subject)
+                    ),
                 ),
             ],
             GenerationParams(

@@ -12,6 +12,7 @@ from typing import Any
 import streamlit as st
 
 from vlade_chat.client import FILE_KEY, VladeApiError, VladeClient, file_filter
+from vlade_chat.markdown import safe_markdown
 from vlade_chat.slug import SLUG, slugify
 
 st.set_page_config(page_title="Vlade-RAG Chat", page_icon="💬", layout="wide")
@@ -215,7 +216,7 @@ def choose_files(docs: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, boo
             format_func=label,
         )
     if others:
-        titles = ", ".join(d["title"] for d in others[:10])
+        titles = safe_markdown(", ".join(d["title"] for d in others[:10]))
         more = f" e mais {len(others) - 10}" if len(others) > 10 else ""
         st.caption(
             f"{len(others)} arquivo(s) enviados fora do chat: {titles}{more}. "
@@ -265,10 +266,11 @@ def show_details(client: VladeClient, ss: Any, base: str, message: dict[str, Any
         with st.expander(f"Fontes ({len(citations)})"):
             for c in citations:
                 page = f", página {c['page']}" if c.get("page") else ""
-                st.markdown(f"**[{c['index']}] {c['document_title']}**{page}")
+                title = safe_markdown(f"[{c['index']}] {c['document_title']}")
+                st.markdown(f"**{title}**{page}")
                 text = excerpt(client, ss, base, c)
                 if text:
-                    st.caption(text[:1200])
+                    st.caption(safe_markdown(text[:1200]))
     if meta:
         usage = meta.get("usage") or {}
         grounded = "com fontes" if meta.get("grounded") else "sem fontes"
@@ -291,7 +293,7 @@ def answer(
     if not stream:
         with st.spinner("Pensando..."):
             out = client.query(base, question, filters=filters, top_k=top_k)
-        st.markdown(out["answer"])
+        st.markdown(safe_markdown(out["answer"]))
         meta = {k: v for k, v in out.items() if k not in ("answer", "citations")}
         return {
             "role": "assistant",
@@ -305,7 +307,7 @@ def answer(
     for event in client.query_stream(base, question, filters=filters, top_k=top_k):
         if event.name == "delta":
             text += event.data["text"]
-            placeholder.markdown(text + "▌")
+            placeholder.markdown(safe_markdown(text) + "▌")
         elif event.name == "replace":
             text = event.data["text"]
         elif event.name == "citations":
@@ -315,7 +317,7 @@ def answer(
             text = meta.pop("answer", text) or text
         elif event.name == "error":
             raise VladeApiError(0, event.data.get("code", "error"), event.data.get("message", ""))
-    placeholder.markdown(text)
+    placeholder.markdown(safe_markdown(text))
     return {"role": "assistant", "content": text, "citations": citations, "meta": meta}
 
 
@@ -333,7 +335,7 @@ def main() -> None:
     history = ss.history.setdefault(base, [])
     for message in history:
         with st.chat_message(message["role"]):
-            st.markdown(message["content"])
+            st.markdown(safe_markdown(message["content"]))
             if message["role"] == "assistant":
                 show_details(client, ss, base, message)
 
@@ -342,7 +344,7 @@ def main() -> None:
         return
     history.append({"role": "user", "content": question})
     with st.chat_message("user"):
-        st.markdown(question)
+        st.markdown(safe_markdown(question))
     with st.chat_message("assistant"):
         try:
             reply = answer(client, base, question, filters, top_k, stream)
