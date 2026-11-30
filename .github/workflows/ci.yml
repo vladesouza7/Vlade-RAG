@@ -294,16 +294,18 @@ jobs:
           docker compose --profile dev config --quiet
           docker compose --profile dev --profile s3 config --quiet
           docker compose --profile staging config --quiet
+          docker compose --profile dev --profile chat config --quiet
       - name: Start
-        run: docker compose --profile dev up --detach --build --wait --wait-timeout 300
+        run: docker compose --profile dev --profile chat up --detach --build --wait --wait-timeout 300
       - name: Smoke test
         run: |
           curl --fail --silent http://127.0.0.1:8000/health/live | tee /tmp/live.json
           grep -q '"native_backend":"rust"' /tmp/live.json
           curl --fail --silent http://127.0.0.1:8000/health/ready
+          curl --fail --silent http://127.0.0.1:8501/_stcore/health
       - name: Logs on failure
         if: failure()
-        run: docker compose --profile dev logs
+        run: docker compose --profile dev --profile chat logs
       - name: Stop
         if: always()
-        run: docker compose --profile dev down --volumes
+        run: docker compose --profile dev --profile chat down --volumes

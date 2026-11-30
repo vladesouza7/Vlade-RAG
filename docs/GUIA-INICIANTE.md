@@ -157,6 +157,8 @@ O [guia de implantação](operacao/implantacao.md) e a [arquitetura](ARCHITECTUR
 
 Quando os perfis `prod` e `phoenix` estão ativos, o Grafana responde em `http://localhost:3000` e o Phoenix em `http://localhost:6006`.
 
+Para testar uma base num chat, suba também o perfil `chat`: `docker compose --profile dev --profile chat up -d --build`. O chat responde em `http://localhost:8501`. Veja o [README do chat](../examples/chat-streamlit/README.md).
+
 ## 7. Problemas comuns
 
 | Sintoma | Causa provável | Ação |

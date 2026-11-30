@@ -1290,6 +1290,7 @@ O Prometheus carrega oito alertas de `deploy/observability/prometheus/rules/aler
 | `rustfs` (S3) | não (sistema de arquivos). O perfil `s3` liga o serviço | sim | sim | Apache-2.0 (ADR-0021) |
 | `kestra` | não | sim | sim | Apache-2.0 |
 | `phoenix` | perfil `phoenix` | perfil `phoenix` | perfil `phoenix` | Elastic License 2.0, serviço separado (ADR-0026) |
+| `chat` | perfil `chat` | perfil `chat` | perfil `chat` | MIT. App de teste de `examples/chat-streamlit` |
 | `alloy` | não | sim | sim | Apache-2.0 |
 | `prometheus` | não | não | sim | Apache-2.0 |
 | `loki`, `tempo`, `grafana` | não | não | sim | AGPL-3.0 |

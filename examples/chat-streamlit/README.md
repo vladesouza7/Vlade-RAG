@@ -23,7 +23,23 @@ Este app é um cliente da API REST do Vlade-RAG. Ele serve para simular o uso do
   | `admin` | Também criar bases e apagar arquivos |
 - O [`uv`](https://docs.astral.sh/uv/) instalado.
 
-## Como rodar
+## Como rodar com o Docker Compose
+
+O Compose do projeto tem o serviço `chat` no perfil `chat`. O serviço chama a API pela rede do Compose, em `http://api:8000`. O serviço não recebe chave de API: cada usuário digita a própria chave na barra lateral.
+
+1. Na raiz do repositório, suba a API e o app:
+
+   ```bash
+   docker compose --profile dev --profile chat up -d --build
+   ```
+
+2. Abra `http://localhost:8501` no navegador.
+
+3. Na barra lateral, mantenha a URL `http://api:8000` e digite a chave de API.
+
+A porta do app escuta só em `127.0.0.1`. Para outra pessoa da rede local testar o app, defina `VLADE_CHAT_BIND=0.0.0.0` no `.env` e rode o comando do passo 1 de novo. A pessoa abre `http://<IP da máquina>:8501`. A API continua fechada para a rede, porque o app chama a API dentro do Compose. Para mudar a porta, defina `VLADE_CHAT_HOST_PORT`.
+
+## Como rodar sem o Docker
 
 1. Entre na pasta do app:
 

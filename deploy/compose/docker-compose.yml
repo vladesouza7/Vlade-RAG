@@ -229,6 +229,26 @@ services:
     mem_limit: 512m
     restart: unless-stopped
 
+  chat:
+    # Streamlit chat to test a knowledge base (examples/chat-streamlit). It is not part of the
+    # package. Run it with the API: docker compose --profile dev --profile chat up -d
+    # The app calls the API over the Compose network. Each user types an API key in the sidebar:
+    # the service gets no key. The port listens on 127.0.0.1. To open it to the local network,
+    # set VLADE_CHAT_BIND=0.0.0.0 in .env.
+    profiles: [chat]
+    image: vlade-rag-chat:dev
+    build:
+      context: ../../examples/chat-streamlit
+    environment:
+      VLADE_CHAT_API_URL: http://api:8000
+    ports:
+      - "${VLADE_CHAT_BIND:-127.0.0.1}:${VLADE_CHAT_HOST_PORT:-8501}:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 384m
+    restart: unless-stopped
+
   phoenix:
     # Arize Phoenix: AI traces and evaluation experiments (ADR-0026). Elastic License 2.0: a
     # separate service, not part of the Python package. Locally: --profile dev --profile phoenix.

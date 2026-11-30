@@ -14,6 +14,7 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 
 ### Adicionado
 
+- Serviço `chat` do Compose, no perfil `chat`: sobe o app `examples/chat-streamlit` com a própria imagem e aponta o app para a API em `http://api:8000`. A porta escuta em `127.0.0.1`. `VLADE_CHAT_BIND` abre a porta para a rede local e `VLADE_CHAT_HOST_PORT` muda a porta. A CI sobe o serviço no job do Compose e verifica a saúde do app.
 - Parsers leves de PDF e DOCX no extra `lite-parsers` (ADR-0034): `PypdfParser` (pypdf) lê a camada de texto página por página e grava a página de cada trecho. `DocxParser` (python-docx) escreve Markdown com títulos, listas e tabelas. O bootstrap usa esses parsers só quando o Docling não está instalado. O extra entra no extra `server` e na imagem Docker, que agora aceita PDF e DOCX.
 - Rota `GET /v1/knowledge-bases/{kb}/documents`: lista os documentos da base, do mais novo ao mais antigo, com a versão atual e sem o texto. Aceita `limit` (1 a 200) e `offset`. O port `KnowledgeRepository` ganhou o método `list_documents`.
 - App de exemplo `examples/chat-streamlit/`: chat em Streamlit que usa a API REST. A barra lateral conecta na API, escolhe ou cria a base, envia arquivos, marca os arquivos do chat e apaga arquivos. A resposta mostra as fontes e o trecho citado. O app tem dependências próprias, fora do pacote.
