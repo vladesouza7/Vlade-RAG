@@ -478,6 +478,20 @@ class PostgresKnowledgeRepository:
             raise NotFound("Document does not exist.")
         return _document(row)
 
+    async def list_documents(
+        self, ctx: TenantContext, knowledge_base_id: UUID, *, limit: int, offset: int
+    ) -> list[Document]:
+        async with self.db.tenant(ctx) as conn:
+            rows = await conn.fetch(
+                "SELECT * FROM documents WHERE tenant_id = $1 AND knowledge_base_id = $2 "
+                "ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4",
+                ctx.tenant_id,
+                knowledge_base_id,
+                limit,
+                offset,
+            )
+        return [_document(row) for row in rows]
+
     async def rename_document(self, ctx: TenantContext, document_id: UUID, title: str) -> Document:
         async with self.db.tenant(ctx) as conn:
             row = await conn.fetchrow(

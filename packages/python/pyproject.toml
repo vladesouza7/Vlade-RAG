@@ -65,7 +65,12 @@ eval = ["ragas>=0.4.4"]  # answer metrics with RAGAS (RF-71, ADR-0025); calls an
 # Local reranker (ADR-0008, ADR-0018). Pulls PyTorch and, on Linux, NVIDIA CUDA libraries with a
 # proprietary license, so it stays out of "server" and out of the license check (ADR-0001, item 4).
 local-models = ["sentence-transformers>=3.4.0"]
-server = ["vlade-rag[native,api,cli,postgres,ollama,openai,otel,cache,mcp,s3,okf]"]
+server = ["vlade-rag[native,api,cli,postgres,ollama,openai,otel,cache,mcp,s3,okf,lite-parsers]"]
+# PDF and DOCX without layout models when Docling is not installed (ADR-0034).
+lite-parsers = [
+    "pypdf>=6",  # BSD-3-Clause
+    "python-docx>=1.2",  # MIT; brings lxml (BSD-3-Clause)
+]
 
 [project.scripts]
 vlade-rag = "vlade_rag.cli:main"

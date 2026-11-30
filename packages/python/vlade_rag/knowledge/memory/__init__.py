@@ -394,6 +394,18 @@ class MemoryKnowledgeRepository:
             raise NotFound("Document does not exist.")
         return doc
 
+    async def list_documents(
+        self, ctx: TenantContext, knowledge_base_id: UUID, *, limit: int, offset: int
+    ) -> list[Document]:
+        docs = [
+            doc
+            for doc in self.store.data(ctx).documents.values()
+            if doc.knowledge_base_id == knowledge_base_id
+        ]
+        docs.sort(key=lambda doc: (doc.created_at or datetime.min.replace(tzinfo=UTC), doc.id))
+        docs.reverse()
+        return docs[offset : offset + limit]
+
     async def rename_document(self, ctx: TenantContext, document_id: UUID, title: str) -> Document:
         data = self.store.data(ctx)
         doc = await self.get_document(ctx, document_id)

@@ -16,7 +16,12 @@ from vlade_rag.core.application.deps import (
     NoopTracer,
     SourcePolicy,
 )
-from vlade_rag.core.application.documents import DeleteDocument, DocumentView, GetDocument
+from vlade_rag.core.application.documents import (
+    DeleteDocument,
+    DocumentView,
+    GetDocument,
+    ListDocuments,
+)
 from vlade_rag.core.application.evaluation import EvaluationResult, RunEvaluation
 from vlade_rag.core.application.graph import (
     GraphReindexResult,
@@ -80,6 +85,7 @@ __all__ = [
     "Limits",
     "LintWiki",
     "ListAuditEvents",
+    "ListDocuments",
     "ListKnowledgeBases",
     "ListWikiPages",
     "NoopMetrics",

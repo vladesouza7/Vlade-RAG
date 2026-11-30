@@ -1,0 +1,21 @@
+[project]
+name = "vlade-rag-chat"
+version = "0.1.0"
+description = "Streamlit chat to try a Vlade-RAG server over its REST API"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "streamlit>=1.40",  # Apache-2.0
+    "httpx>=0.27",  # BSD-3-Clause
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

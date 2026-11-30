@@ -203,10 +203,15 @@ def builtin_plugins(
 
 
 def default_parsers() -> list[DocumentParser]:
+    """Basic parsers, then PDF and DOCX: Docling if installed (ADR-0010), else the light
+    parsers of the ``lite-parsers`` extra (ADR-0034)."""
     parsers: list[DocumentParser] = list(basic_parsers())
     import importlib.util
 
     if importlib.util.find_spec("docling") is None:
+        from vlade_rag.ingestion.parsers.lite import lite_parsers
+
+        parsers.extend(lite_parsers())
         return parsers
     from vlade_rag.ingestion.parsers.docling import DoclingParser
 

@@ -3,6 +3,8 @@
 
 [tool.uv.workspace]
 members = ["packages/python", "packages/rust/vlade_rag_core"]
+# The examples have their own pyproject and lock file, outside the workspace.
+exclude = ["examples/*"]
 
 [tool.uv]
 package = false
@@ -23,7 +25,7 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["packages/python", "tests"]
+src = ["packages/python", "tests", "examples/chat-streamlit"]
 extend-exclude = [".claude", "docs/referencia"]
 
 [tool.ruff.format]
@@ -49,6 +51,7 @@ ignore = ["N818"]
 [tool.ruff.lint.per-file-ignores]
 # S105/S106: tests use fake credentials ("testing") with moto and with fake clients.
 "tests/**" = ["S101", "S105", "S106"]
+"examples/*/tests/**" = ["S101"]
 # Reviewed: dynamic SQL parts are constants, ints or filter_sql() output; values are bound ($n).
 "packages/python/vlade_rag/knowledge/postgres/*" = ["S608"]
 # Typer declares options as argument defaults.

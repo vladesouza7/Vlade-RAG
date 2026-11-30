@@ -49,6 +49,7 @@ Extras de `vlade-rag` disponíveis na fase 1:
 | `ollama` | httpx2 |
 | `openai` | httpx2. Atende OpenAI, OpenRouter e qualquer API compatível com OpenAI |
 | `docling` | Docling, para PDF e DOCX. Instala PyTorch e modelos de layout |
+| `lite-parsers` | pypdf (BSD-3-Clause) e python-docx (MIT). Lê PDF e DOCX sem modelos quando o Docling não está instalado (ADR-0034). Entra no extra `server` e na imagem Docker |
 | `api` | FastAPI, Uvicorn, python-multipart |
 | `cli` | Typer |
 | `otel` | SDK OpenTelemetry e exportador OTLP por HTTP |
@@ -62,11 +63,11 @@ Extras de `vlade-rag` disponíveis na fase 1:
 | `graph` | `lightrag-hku` (fase 6, MIT). Grafo de conhecimento com LightRAG (ADR-0032). Fica fora do extra `server` e entra na imagem Docker |
 | `sql` | `sqlalchemy[asyncio]` e `aiosqlite` (fase 5, MIT). Conector de banco externo (ADR-0029). Outros drivers ficam a cargo do operador |
 | `oidc` | `pyjwt[crypto]` (fase 5, MIT/Apache-2.0). Verificação de tokens OIDC na API e no MCP (ADR-0031) |
-| `server` | `native`, `api`, `cli`, `postgres`, `ollama`, `openai`, `otel`, `cache`, `mcp`, `s3` |
+| `server` | `native`, `api`, `cli`, `postgres`, `ollama`, `openai`, `otel`, `cache`, `mcp`, `s3`, `okf`, `lite-parsers` |
 
 O Gemini usa o endpoint compatível com a API da OpenAI e não precisa de extra. O extra `all` fica previsto para a fase 5, tarefa 5.6.
 
-Os parsers de texto, Markdown e HTML não precisam de extra. Eles usam só a biblioteca padrão.
+Os parsers de texto, Markdown e HTML não precisam de extra. Eles usam só a biblioteca padrão. Para PDF e DOCX, o bootstrap usa o Docling quando ele está instalado. Sem o Docling, ele usa os parsers do extra `lite-parsers` (ADR-0034).
 
 A instalação sem extras traz só o domínio, os ports, os casos de uso, a configuração e os adapters em memória. Os adapters em memória servem para testes e protótipos.
 
@@ -280,6 +281,7 @@ class KnowledgeRepository(Protocol):
     async def create_knowledge_base(self, ctx: TenantContext, data: NewKnowledgeBase) -> KnowledgeBase: ...
     async def upsert_document(self, ctx: TenantContext, data: NewDocument) -> Document: ...
     async def get_document(self, ctx: TenantContext, document_id: UUID) -> Document: ...
+    async def list_documents(self, ctx: TenantContext, knowledge_base_id: UUID, *, limit: int, offset: int) -> list[Document]: ...
     async def rename_document(self, ctx: TenantContext, document_id: UUID, title: str) -> Document: ...
     async def create_version(self, ctx: TenantContext, data: NewVersion) -> DocumentVersion: ...
     async def save_chunks(self, ctx: TenantContext, version_id: UUID, drafts: Sequence[ChunkDraft]) -> list[Chunk]: ...
@@ -1137,6 +1139,7 @@ Prefixo `/v1`. O cabeçalho `Authorization: Bearer <credencial>` autentica. A cr
 | `POST` | `/v1/knowledge-bases` | `CreateKnowledgeBase` |
 | `GET` | `/v1/knowledge-bases/{kb}` | `ListKnowledgeBases` filtrado |
 | `POST` | `/v1/knowledge-bases/{kb}/documents` | `SubmitIngestion`. Corpo `multipart/form-data`. Resposta 202 |
+| `GET` | `/v1/knowledge-bases/{kb}/documents` | `ListDocuments`. Lista os documentos da base, do mais novo ao mais antigo, sem o texto. Aceita `limit` (1 a 200, padrão 50) e `offset` |
 | `GET` | `/v1/knowledge-bases/{kb}/documents/{id}` | `GetDocument` |
 | `DELETE` | `/v1/knowledge-bases/{kb}/documents/{id}` | `DeleteDocument`. Sem `?confirm=true`, devolve a prévia |
 | `POST` | `/v1/knowledge-bases/{kb}/search` | `Search` |

@@ -56,6 +56,27 @@ class GetDocument:
         return DocumentView(document, version, text[:limit], len(text) > limit)
 
 
+class ListDocuments:
+    """Documents of a base with their current version, newest first, without text."""
+
+    def __init__(self, deps: Dependencies) -> None:
+        self.deps = deps
+
+    async def execute(
+        self, ctx: TenantContext, *, knowledge_base: str, limit: int = 50, offset: int = 0
+    ) -> list[DocumentView]:
+        ctx.require(Role.READER)
+        repo = self.deps.repository
+        kb = await repo.get_knowledge_base(ctx, knowledge_base)
+        documents = await repo.list_documents(
+            ctx, kb.id, limit=max(1, limit), offset=max(0, offset)
+        )
+        return [
+            DocumentView(document, await repo.get_current_version(ctx, document.id))
+            for document in documents
+        ]
+
+
 class DeleteDocument:
     """Without ``confirm`` the use case returns a preview and changes nothing."""
 

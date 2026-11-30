@@ -299,6 +299,7 @@ def test_tenant_isolation_over_http(api: Api) -> None:
     assert api.client.get("/v1/knowledge-bases/trocas", headers=other).status_code == 404
     r = api.client.post("/v1/knowledge-bases/trocas/search", json={"query": "prazo"}, headers=other)
     assert r.status_code == 404
+    assert api.client.get("/v1/knowledge-bases/trocas/documents", headers=other).status_code == 404
     api.client.post(
         "/v1/knowledge-bases",
         json={"slug": "trocas", "name": "Globex", "config": KB_CONFIG},
@@ -306,6 +307,8 @@ def test_tenant_isolation_over_http(api: Api) -> None:
     )
     url = f"/v1/knowledge-bases/trocas/documents/{doc_id}"
     assert api.client.get(url, headers=other).status_code == 404
+    # Same slug in the other tenant: its own base is empty.
+    assert api.client.get("/v1/knowledge-bases/trocas/documents", headers=other).json() == []
     assert api.client.delete(f"{url}?confirm=true", headers=other).status_code == 404
     results = api.client.post(
         "/v1/knowledge-bases/trocas/search", json={"query": "prazo"}, headers=other
@@ -609,3 +612,81 @@ def test_wiki_synthesis_rejects_an_empty_generation(api: Api) -> None:
         "/v1/knowledge-bases/trocas/wiki/pages/prazo-de-troca.md", headers=api.reader
     )
     assert page.json()["content"] == first.json()["content"]
+
+
+def test_list_documents(api: Api) -> None:
+    first = _load(api)
+    second = api.client.post(
+        "/v1/knowledge-bases/trocas/documents",
+        files={
+            "file": ("garantia.md", b"# Garantia\n\nA garantia dura 90 dias.\n", "text/markdown")
+        },
+        data={"metadata": json.dumps({"chat_file_id": "f-2"})},
+        headers=api.admin,
+    )
+    assert second.status_code == 202, second.text
+    assert api.drain() == 1
+    url = "/v1/knowledge-bases/trocas/documents"
+    docs = api.client.get(url, headers=api.reader).json()
+    assert [d["id"] for d in docs] == [second.json()["document_id"], first]  # newest first
+    assert docs[0]["title"] == "garantia.md"
+    assert docs[0]["metadata"] == {"chat_file_id": "f-2"}
+    assert docs[0]["status"] == "published" and docs[0]["version"] == 1
+    assert docs[0]["text"] is None
+    page = api.client.get(f"{url}?limit=1&offset=1", headers=api.reader).json()
+    assert [d["id"] for d in page] == [first]
+    assert api.client.get(f"{url}?limit=0", headers=api.reader).status_code == 422
+    missing = api.client.get("/v1/knowledge-bases/nao-existe/documents", headers=api.reader)
+    assert missing.status_code == 404
+
+
+def test_pdf_and_docx_with_light_parsers(api: Api) -> None:
+    """ADR-0034: without Docling, PDF and DOCX go through pypdf and python-docx."""
+    import importlib.util
+    from io import BytesIO
+
+    if importlib.util.find_spec("pypdf") is None or importlib.util.find_spec("docx") is None:
+        pytest.skip('needs the "lite-parsers" extra')
+    if importlib.util.find_spec("docling") is not None:
+        pytest.skip("Docling is installed: it takes PDF and DOCX")
+    import docx
+
+    from tests.unit.test_lite_parsers import make_pdf
+
+    # No overlap and small chunks: the page 2 text starts its own chunk.
+    chunking = {"strategy": "markdown", "max_tokens": 20, "overlap_tokens": 0}
+    config = {**KB_CONFIG, "chunking": chunking}
+    r = api.client.post(
+        "/v1/knowledge-bases",
+        json={"slug": "arquivos", "name": "Arquivos", "config": config},
+        headers=api.admin,
+    )
+    assert r.status_code == 201, r.text
+    document = docx.Document()
+    document.add_heading("Garantia", level=1)
+    document.add_paragraph("A garantia dos produtos é de noventa dias corridos.")
+    word = BytesIO()
+    document.save(word)
+    cover = "Manual da loja. Este manual explica as regras de compra, troca e pagamento da loja."
+    pdf = make_pdf([cover, "O prazo de entrega e de cinco dias uteis."])
+    upload = partial(api.client.post, "/v1/knowledge-bases/arquivos/documents", headers=api.admin)
+    for name, data, mime in [
+        ("manual.pdf", pdf, "application/pdf"),
+        ("garantia.docx", word.getvalue(), "application/octet-stream"),  # detected by extension
+    ]:
+        sent = upload(files={"file": (name, data, mime)})
+        assert sent.status_code == 202, sent.text
+    assert api.drain() == 2
+
+    def top(query: str) -> dict[str, Any]:
+        body = {"query": query, "top_k": 1}
+        found = api.client.post(
+            "/v1/knowledge-bases/arquivos/search", json=body, headers=api.reader
+        )
+        return dict(found.json()["results"][0])
+
+    hit = top("prazo de entrega cinco dias")
+    assert (hit["document_title"], hit["page"]) == ("manual.pdf", 2)
+    hit = top("garantia noventa dias")
+    assert hit["document_title"] == "garantia.docx"
+    assert hit["section"] == "Garantia"

@@ -182,6 +182,7 @@ Esse arquivo é um ajuste local. Ele não precisa entrar no repositório.
 | Documento | O que você encontra |
 |---|---|
 | [README](../README.md) | Visão geral, instalação e exemplos de API |
+| [Chat de teste](../examples/chat-streamlit/README.md) | App em Streamlit para enviar arquivos e conversar com uma base |
 | [Roadmap](ROADMAP.md) | Fases, tarefas e situação atual |
 | [Requisitos](PROJECT_SPEC.md) | Casos de uso e requisitos funcionais e não funcionais |
 | [Arquitetura](ARCHITECTURE.md) | Ports, adapters, pipeline e persistência |

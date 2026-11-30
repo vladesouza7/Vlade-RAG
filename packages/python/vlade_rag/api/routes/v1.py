@@ -54,6 +54,7 @@ from vlade_rag.core.application import (
     KnowledgeBaseSummary,
     LintWiki,
     ListAuditEvents,
+    ListDocuments,
     ListKnowledgeBases,
     ListWikiPages,
     ReindexGraph,
@@ -130,6 +131,19 @@ async def ingest_document(
     return IngestOut(
         job=JobOut.of(result.job), document_id=result.document.id, skipped=result.skipped
     )
+
+
+@router.get("/knowledge-bases/{kb}/documents", response_model=list[DocumentOut])
+async def list_documents(
+    kb: str,
+    ctx: CtxDep,
+    rt: RuntimeDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[DocumentOut]:
+    """Documents of the base, newest first, without text. Page with ``limit`` and ``offset``."""
+    views = await ListDocuments(rt.deps).execute(ctx, knowledge_base=kb, limit=limit, offset=offset)
+    return [DocumentOut.of(view.document, view.version) for view in views]
 
 
 @router.get("/knowledge-bases/{kb}/documents/{document_id}", response_model=DocumentOut)
