@@ -8,6 +8,7 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 
 - O Compose não enviava as variáveis `VLADE_WIKI__*` aos containers, e a LLM-Wiki não ligava no Docker. Agora o bloco de ambiente comum envia `VLADE_WIKI__ENABLED` e `VLADE_WIKI__MAX_SOURCES` e fixa `VLADE_WIKI__ROOT` em `/data/wiki`. A API e o servidor MCP montam o volume `wikidata` nesse diretório, e a imagem cria o diretório com o usuário `vlade`.
 - O serviço `mcp` do Compose não montava os volumes `objects` e `graphdata`. Com o armazenamento em arquivos, o worker não lia um documento enviado por `vlade_ingest_document`. Agora o `mcp` monta os mesmos volumes da API.
+- `POST /v1/knowledge-bases/{kb}/wiki/pages` devolvia em `content` só o corpo enviado, sem o frontmatter OKF. O `GET` da mesma página devolvia o arquivo completo. Agora o caso de uso `WriteWikiPage` devolve a página gravada, e as duas rotas dão a mesma resposta.
 
 ### Adicionado
 

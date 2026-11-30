@@ -139,7 +139,10 @@ class WriteWikiPage:
     def __init__(self, deps: Dependencies) -> None:
         self.deps = deps
 
-    async def execute(self, ctx: TenantContext, knowledge_base: str, page: WikiPage) -> WikiPage:
+    async def execute(
+        self, ctx: TenantContext, knowledge_base: str, page: WikiPage
+    ) -> WikiPageView:
+        """Write the page and return it with the content stored, frontmatter included."""
         ctx.require(Role.WRITER)
         if not page.path.endswith(".md") or Path(page.path).name in _RESERVED:
             raise InvalidArgument("A wiki page needs a .md path that is not reserved.")
@@ -162,7 +165,7 @@ class WriteWikiPage:
                 log, date, f"**{action}**: [{label}]({page.path}).", "Wiki Update Log"
             ),
         )
-        return page
+        return WikiPageView(page.path, page, content)
 
 
 class DeleteWikiPage:
@@ -267,6 +270,4 @@ class SynthesizeWikiPage:
             generated=WikiActor(by="vlade-rag/wiki-synthesis"),
             body=f"{body}\n\n{footnotes}\n",
         )
-        await WriteWikiPage(self.deps).execute(ctx, knowledge_base, page)
-        content = await _store(self.deps).get(ctx, knowledge_base, page.path)
-        return WikiPageView(page.path, page, content or "")
+        return await WriteWikiPage(self.deps).execute(ctx, knowledge_base, page)

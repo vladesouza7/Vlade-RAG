@@ -485,3 +485,27 @@ def test_graph_search_needs_an_enabled_base(api: Api) -> None:
     )
     assert r.status_code == 422
     assert r.headers["content-type"] == "application/problem+json"
+
+
+def test_wiki_write_returns_the_stored_page(api: Api) -> None:
+    from vlade_rag.knowledge.wiki.memory import MemoryWikiStore
+    from vlade_rag.okf.codec import OkfWikiCodec
+
+    api.runtime.deps.wiki_store = MemoryWikiStore()
+    api.runtime.deps.wiki_codec = OkfWikiCodec()
+    r = api.client.post(
+        "/v1/knowledge-bases",
+        json={"slug": "wiki", "name": "Wiki", "config": KB_CONFIG},
+        headers=api.admin,
+    )
+    assert r.status_code == 201, r.text
+    page = {"path": "conceitos/troca.md", "type": "concept", "title": "Troca", "body": "Sete dias."}
+    written = api.client.post("/v1/knowledge-bases/wiki/wiki/pages", json=page, headers=api.admin)
+    assert written.status_code == 200, written.text
+    read = api.client.get(
+        "/v1/knowledge-bases/wiki/wiki/pages/conceitos/troca.md", headers=api.reader
+    )
+    assert read.status_code == 200, read.text
+    assert written.json() == read.json()
+    assert written.json()["content"].startswith("---\n")
+    assert "generated:" in written.json()["content"]

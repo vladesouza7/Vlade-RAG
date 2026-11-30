@@ -925,7 +925,7 @@ async def _wiki_write(
         generated=WikiActor(by=str(args.get("generated_by") or "human:api-client")),
     )
     written = await WriteWikiPage(deps).execute(ctx, args["knowledge_base"], page)
-    return {"path": written.path, "type": written.type}
+    return {"path": written.path, "type": written.page.type}
 
 
 async def _wiki_lint(

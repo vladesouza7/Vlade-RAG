@@ -286,14 +286,7 @@ async def wiki_put(kb: str, body: WikiPageIn, ctx: CtxDep, rt: RuntimeDep) -> Wi
         body=body.body,
         generated=WikiActor(by="human:api-client"),
     )
-    written = await WriteWikiPage(rt.deps).execute(ctx, kb, page)
-    return WikiPageOut(
-        path=written.path,
-        type=written.type,
-        title=written.title,
-        description=written.description,
-        content=body.body,
-    )
+    return WikiPageOut.of(await WriteWikiPage(rt.deps).execute(ctx, kb, page))
 
 
 @router.post("/knowledge-bases/{kb}/wiki/lint", response_model=WikiLintOut)

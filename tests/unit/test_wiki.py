@@ -41,6 +41,9 @@ def test_write_list_read_and_log() -> None:
         )
         written = await WriteWikiPage(deps).execute(_CTX, "biblia", page)
         assert written.path == "teologia/batismo.md"
+        assert written.page.title == "Batismo"
+        assert written.content == await store.get(_CTX, "biblia", "teologia/batismo.md")
+        assert written.content.startswith("---\n") and "type: Topic" in written.content
 
         pages = await ListWikiPages(deps).execute(_CTX, "biblia")
         assert [view.path for view in pages] == ["teologia/batismo.md"]
