@@ -6,6 +6,7 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 
 ### Corrigido
 
+- A síntese de páginas da wiki gravava uma página sem corpo quando o modelo devolvia um texto vazio. Isso acontece com rotas gratuitas, como `openrouter/free`. A página anterior era perdida. Agora `POST /v1/knowledge-bases/{kb}/wiki/synthesize` e `vlade_wiki_synthesize` devolvem `unavailable` (HTTP 503, `retryable`) e não mudam a página.
 - O frontmatter OKF não chegava ao índice (ADR-0033). O parser de Markdown lia os campos, mas a ingestão não gravava esses campos e ignorava o título. Agora os campos `okf_*` entram nos metadados de cada trecho, e os filtros de busca leem esses campos. Os metadados que o cliente envia têm prioridade. O `title` do frontmatter vira o título do documento quando o cliente não envia um título. O port `KnowledgeRepository` ganhou o método `rename_document`.
 - O Compose não enviava as variáveis `VLADE_WIKI__*` aos containers, e a LLM-Wiki não ligava no Docker. Agora o bloco de ambiente comum envia `VLADE_WIKI__ENABLED` e `VLADE_WIKI__MAX_SOURCES` e fixa `VLADE_WIKI__ROOT` em `/data/wiki`. A API e o servidor MCP montam o volume `wikidata` nesse diretório, e a imagem cria o diretório com o usuário `vlade`.
 - O serviço `mcp` do Compose não montava os volumes `objects` e `graphdata`. Com o armazenamento em arquivos, o worker não lia um documento enviado por `vlade_ingest_document`. Agora o `mcp` monta os mesmos volumes da API.

@@ -572,3 +572,40 @@ def test_okf_frontmatter_reaches_title_and_chunk_metadata(api: Api) -> None:
     assert [h["document_id"] for h in search({"okf_status": "client"})] == [
         okf.json()["document_id"]
     ]
+
+
+def test_wiki_synthesis_rejects_an_empty_generation(api: Api) -> None:
+    """An empty LLM answer must not overwrite the page (503, the page keeps its content)."""
+    from vlade_rag.core.domain import Generation
+    from vlade_rag.knowledge.wiki.memory import MemoryWikiStore
+    from vlade_rag.okf.codec import OkfWikiCodec
+
+    class _Llm:
+        name = "fake"
+
+        def __init__(self) -> None:
+            self.text = "O cliente pode trocar o produto em até sete dias [1]."
+
+        async def generate(self, messages: Any, params: Any) -> Generation:
+            return Generation(text=self.text, model="fake/model")
+
+    llm = _Llm()
+    deps = api.runtime.deps
+    deps.wiki_store = MemoryWikiStore()
+    deps.wiki_codec = OkfWikiCodec()
+    deps.llms = lambda config: llm  # type: ignore[assignment,return-value]
+    _load(api)
+    url = "/v1/knowledge-bases/trocas/wiki/synthesize"
+    first = api.client.post(url, json={"subject": "Prazo de troca"}, headers=api.admin)
+    assert first.status_code == 200, first.text
+    assert "sete dias [^1]" in first.json()["content"]
+
+    llm.text = "  \n "
+    empty = api.client.post(url, json={"subject": "Prazo de troca"}, headers=api.admin)
+    assert empty.status_code == 503, empty.text
+    assert empty.json()["code"] == "unavailable"
+    assert empty.json()["retryable"] is True
+    page = api.client.get(
+        "/v1/knowledge-bases/trocas/wiki/pages/prazo-de-troca.md", headers=api.reader
+    )
+    assert page.json()["content"] == first.json()["content"]

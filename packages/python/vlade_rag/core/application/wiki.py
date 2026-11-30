@@ -18,6 +18,7 @@ from vlade_rag.core.domain import (
     InvalidArgument,
     Message,
     NotFound,
+    ProviderUnavailable,
     Role,
     ScoredChunk,
     TenantContext,
@@ -259,6 +260,12 @@ class SynthesizeWikiPage:
             ),
         )
         body = _CITATION.sub(lambda match: f"[^{match.group(1)}]", generation.text.strip())
+        if not body:
+            # Some models (often free routes) answer with no text. Keep the current page.
+            raise ProviderUnavailable(
+                f"The model '{generation.model}' returned an empty wiki page. "
+                "Try again or use another generation model."
+            )
         footnotes = "\n".join(
             f"[^{source.id}]: {source.title or source.resource}" for source in sources
         )

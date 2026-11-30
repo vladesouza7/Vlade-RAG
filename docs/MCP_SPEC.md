@@ -760,7 +760,7 @@ Saída:
 }
 ```
 
-Regras: a ferramenta usa o modelo de geração da base. Sem trechos recuperados, devolve `invalid_argument`. As citações apontam para `vlade://kb/{slug}/documents/{id}#chunk/{id}`.
+Regras: a ferramenta usa o modelo de geração da base. Sem trechos recuperados, devolve `invalid_argument`. Se o modelo devolve um texto vazio, a ferramenta devolve `unavailable` e não muda a página que já existe. As citações apontam para `vlade://kb/{slug}/documents/{id}#chunk/{id}`.
 
 ## 6. Resources
 
