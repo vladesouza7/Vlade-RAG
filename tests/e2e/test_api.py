@@ -182,6 +182,38 @@ def test_query_stream(api: Api) -> None:
     assert events[-1][1]["grounded"] is True
 
 
+def test_empty_generation_is_unavailable_not_not_found(api: Api) -> None:
+    """A thinking model that spends every output token answers nothing: 503, not "not found"."""
+    from vlade_rag.core.domain import Generation, GenerationDelta, TokenUsage
+
+    class _Thinker:
+        name = "fake"
+
+        async def generate(self, messages: Any, params: Any) -> Generation:
+            usage = TokenUsage(100, params.max_output_tokens)
+            return Generation(text="", model="fake/thinker", usage=usage, finish_reason="length")
+
+        async def stream(self, messages: Any, params: Any) -> Any:
+            yield GenerationDelta(text="", usage=TokenUsage(100, params.max_output_tokens))
+
+    api.runtime.deps.llms = lambda config: _Thinker()  # type: ignore[assignment,return-value]
+    _load(api)
+    url = "/v1/knowledge-bases/trocas/query"
+    question = "Qual o prazo para trocar o produto?"
+    r = api.client.post(url, json={"question": question}, headers=api.reader)
+    assert r.status_code == 503, r.text
+    assert r.json()["code"] == "unavailable"
+    assert r.json()["retryable"] is True
+    assert "max_output_tokens" in r.json()["detail"]
+
+    # In streaming, the error comes before the first event: the same 503 problem response.
+    body = {"question": question, "stream": True}
+    with api.client.stream("POST", url, json=body, headers=api.reader) as s:
+        s.read()
+        assert s.status_code == 503
+        assert s.json()["code"] == "unavailable"
+
+
 def test_delete_requires_confirmation_and_admin(api: Api) -> None:
     doc_id = _load(api)
     url = f"/v1/knowledge-bases/trocas/documents/{doc_id}"

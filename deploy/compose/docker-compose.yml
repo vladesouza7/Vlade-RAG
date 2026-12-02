@@ -17,6 +17,8 @@ x-app-env: &app-env
   VLADE_PROVIDERS__OLLAMA__THINK: ${OLLAMA_THINK:-false}
   VLADE_PROVIDERS__OPENAI__API_KEY: ${OPENAI_API_KEY:-}
   VLADE_PROVIDERS__OPENROUTER__API_KEY: ${OPENROUTER_API_KEY:-}
+  # false: OpenRouter models answer without thinking. A thinking model can spend every output token.
+  VLADE_PROVIDERS__OPENROUTER__THINK: ${OPENROUTER_THINK:-false}
   VLADE_PROVIDERS__OPENCODE__API_KEY: ${OPENCODE_API_KEY:-}
   # Knowledge graph with LightRAG (phase 6, ADR-0032). Empty: no base can enable the graph.
   # Example: postgresql://vlade_graph:<VLADE_GRAPH_DB_PASSWORD>@postgres:5432/vlade_graph

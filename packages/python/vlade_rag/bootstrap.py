@@ -125,7 +125,11 @@ def builtin_plugins(
         def factory(cfg: GenerationConfig, clients: ProviderClients) -> LLMProvider:
             from vlade_rag.generation.providers.openai_compatible import OpenAICompatibleLLM
 
-            return OpenAICompatibleLLM(clients.get(provider), provider)
+            reasoning = None
+            if provider == "openrouter":
+                think = clients.settings.providers.openrouter.think
+                reasoning = None if think is None else {"enabled": think}
+            return OpenAICompatibleLLM(clients.get(provider), provider, reasoning)
 
         return factory
 

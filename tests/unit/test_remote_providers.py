@@ -76,3 +76,29 @@ async def test_default_kb_config_is_merged(monkeypatch: pytest.MonkeyPatch) -> N
             )
     finally:
         await runtime.aclose()
+
+
+@pytest.mark.parametrize(("think", "expected"), [("false", {"enabled": False}), (None, None)])
+async def test_openrouter_think_sets_the_reasoning_field(
+    monkeypatch: pytest.MonkeyPatch, think: str | None, expected: dict[str, bool] | None
+) -> None:
+    """VLADE_PROVIDERS__OPENROUTER__THINK goes to OpenRouter only, as "reasoning"."""
+    from vlade_rag.core.domain import GenerationParams, Message
+
+    monkeypatch.setenv("VLADE_STORAGE__BACKEND", "memory")
+    monkeypatch.setenv("VLADE_OBJECT_STORAGE__BACKEND", "memory")
+    monkeypatch.setenv("VLADE_PROVIDERS__OPENROUTER__API_KEY", "sk-or")
+    monkeypatch.setenv("VLADE_PROVIDERS__OPENCODE__API_KEY", "sk-oc")
+    if think is not None:
+        monkeypatch.setenv("VLADE_PROVIDERS__OPENROUTER__THINK", think)
+    runtime = await build_runtime(Settings(), load_plugins=False)
+    try:
+        params = GenerationParams(model="m", temperature=0.1, max_output_tokens=64)
+        messages = [Message("user", "oi")]
+        openrouter = runtime.deps.llms(GenerationConfig(provider="openrouter", model="m"))
+        payload = openrouter._payload(messages, params, False)  # type: ignore[attr-defined]
+        assert payload.get("reasoning") == expected
+        opencode = runtime.deps.llms(GenerationConfig(provider="opencode", model="m"))
+        assert "reasoning" not in opencode._payload(messages, params, True)  # type: ignore[attr-defined]
+    finally:
+        await runtime.aclose()

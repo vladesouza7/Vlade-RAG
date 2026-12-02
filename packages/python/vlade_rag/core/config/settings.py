@@ -136,6 +136,9 @@ class OpenAICompatibleSettings(BaseModel):
 
 class OpenRouterSettings(OpenAICompatibleSettings):
     base_url: str = "https://openrouter.ai/api/v1"
+    # OpenRouter "reasoning": {"enabled": think}. None sends nothing: the model decides. A model
+    # with thinking can spend every output token before it answers, so the Compose file uses false.
+    think: bool | None = None
 
 
 class GeminiSettings(OpenAICompatibleSettings):

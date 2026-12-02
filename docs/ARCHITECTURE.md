@@ -813,6 +813,7 @@ VLADE_PROVIDERS__OLLAMA__BASE_URL=http://ollama:11434
 VLADE_PROVIDERS__OLLAMA__THINK=false
 VLADE_PROVIDERS__OPENAI__API_KEY=***
 VLADE_PROVIDERS__OPENROUTER__API_KEY=***
+VLADE_PROVIDERS__OPENROUTER__THINK=false          # envia "reasoning": {"enabled": false}. Sem valor, o modelo decide
 VLADE_PROVIDERS__OPENCODE__API_KEY=***                 # OpenCode Zen, https://opencode.ai/zen/v1
 VLADE_PROVIDERS__GEMINI__API_KEY=***                   # Gemini, pelo endpoint compatível com a API da OpenAI
 VLADE_PROVIDERS__GEMINI__EMBEDDING_DIMENSIONS=false    # true envia "dimensions" nos embeddings (não confirmado pelo Google)
@@ -1026,6 +1027,7 @@ O servidor MCP também avisa o cliente que o texto devolvido é dado, não instr
 2. Se um índice não tem fonte correspondente, o validador remove o índice do texto e grava um evento no span.
 3. Se a resposta é a frase fixa de "informação não encontrada", `grounded` recebe `false`.
 4. Se `require_citations` está ativo e a resposta não tem nenhuma citação válida, `grounded` recebe `false` e o texto recebe a frase fixa de "informação não encontrada".
+5. Se o modelo devolve um texto vazio, a consulta falha com `unavailable` (HTTP 503, `retryable`). A resposta não recebe a frase de "informação não encontrada", porque a busca pode ter achado as fontes. Um modelo com raciocínio pode gastar todos os `max_output_tokens` antes de responder. A mensagem do erro indica o limite atual.
 
 ### 11.6. Cache
 

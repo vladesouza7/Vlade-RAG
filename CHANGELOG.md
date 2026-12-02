@@ -12,6 +12,7 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 
 ### Corrigido
 
+- Uma resposta vazia do modelo virava "Não encontrei essa informação nas fontes disponíveis", mesmo quando a busca achava as fontes. Isso acontece com um modelo com raciocínio que gasta todos os `max_output_tokens` antes de responder, por exemplo numa rota de `openrouter/free`. Agora `POST /v1/knowledge-bases/{kb}/query` e `vlade_query` devolvem `unavailable` (HTTP 503, `retryable`), e a mensagem mostra o limite atual.
 - A síntese de páginas da wiki gravava uma página sem corpo quando o modelo devolvia um texto vazio. Isso acontece com rotas gratuitas, como `openrouter/free`. A página anterior era perdida. Agora `POST /v1/knowledge-bases/{kb}/wiki/synthesize` e `vlade_wiki_synthesize` devolvem `unavailable` (HTTP 503, `retryable`) e não mudam a página.
 - O frontmatter OKF não chegava ao índice (ADR-0033). O parser de Markdown lia os campos, mas a ingestão não gravava esses campos e ignorava o título. Agora os campos `okf_*` entram nos metadados de cada trecho, e os filtros de busca leem esses campos. Os metadados que o cliente envia têm prioridade. O `title` do frontmatter vira o título do documento quando o cliente não envia um título. O port `KnowledgeRepository` ganhou o método `rename_document`.
 - O Compose não enviava as variáveis `VLADE_WIKI__*` aos containers, e a LLM-Wiki não ligava no Docker. Agora o bloco de ambiente comum envia `VLADE_WIKI__ENABLED` e `VLADE_WIKI__MAX_SOURCES` e fixa `VLADE_WIKI__ROOT` em `/data/wiki`. A API e o servidor MCP montam o volume `wikidata` nesse diretório, e a imagem cria o diretório com o usuário `vlade`.
@@ -20,6 +21,7 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 
 ### Adicionado
 
+- Opção `VLADE_PROVIDERS__OPENROUTER__THINK`: envia `reasoning: {"enabled": <valor>}` ao OpenRouter. Sem valor, o servidor não envia o campo e o modelo decide. O Compose usa `false` (`OPENROUTER_THINK`), como já faz com o Ollama. Com o raciocínio ligado, um modelo gratuito gastava até 4096 tokens antes de responder. Com `false`, a mesma pergunta usou de 72 a 244 tokens.
 - Serviço `chat` do Compose, no perfil `chat`: sobe o app `examples/chat-streamlit` com a própria imagem e aponta o app para a API em `http://api:8000`. A porta escuta em `127.0.0.1`. `VLADE_CHAT_BIND` abre a porta para a rede local e `VLADE_CHAT_HOST_PORT` muda a porta. A CI sobe o serviço no job do Compose e verifica a saúde do app.
 - Parsers leves de PDF e DOCX no extra `lite-parsers` (ADR-0034): `PypdfParser` (pypdf) lê a camada de texto página por página e grava a página de cada trecho. `DocxParser` (python-docx) escreve Markdown com títulos, listas e tabelas. O bootstrap usa esses parsers só quando o Docling não está instalado. O extra entra no extra `server` e na imagem Docker, que agora aceita PDF e DOCX.
 - Rota `GET /v1/knowledge-bases/{kb}/documents`: lista os documentos da base, do mais novo ao mais antigo, com a versão atual e sem o texto. Aceita `limit` (1 a 200) e `offset`. O port `KnowledgeRepository` ganhou o método `list_documents`.

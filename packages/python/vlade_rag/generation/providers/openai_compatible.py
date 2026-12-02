@@ -57,13 +57,16 @@ class OpenAICompatibleEmbeddingProvider:
 
 
 class OpenAICompatibleLLM:
-    def __init__(self, http: ProviderHttpClient, name: str) -> None:
+    def __init__(
+        self, http: ProviderHttpClient, name: str, reasoning: dict[str, Any] | None = None
+    ) -> None:
+        """``reasoning`` goes into each request as is. Only OpenRouter reads it."""
         self.http = http
         self.name = name
+        self.reasoning = reasoning
 
-    @staticmethod
     def _payload(
-        messages: Sequence[Message], params: GenerationParams, stream: bool
+        self, messages: Sequence[Message], params: GenerationParams, stream: bool
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": params.model,
@@ -74,6 +77,8 @@ class OpenAICompatibleLLM:
         }
         if params.stop:
             payload["stop"] = list(params.stop)
+        if self.reasoning is not None:
+            payload["reasoning"] = dict(self.reasoning)
         if stream:
             payload["stream_options"] = {"include_usage": True}
         return payload

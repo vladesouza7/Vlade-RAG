@@ -165,6 +165,7 @@ Para testar uma base num chat, suba também o perfil `chat`: `docker compose --p
 |---|---|---|
 | `Failed to fetch` no Swagger, no Windows com WSL2 | O Compose publica a porta da API só no loopback interno do WSL | Crie um arquivo local `docker-compose.override.yaml` com o conteúdo abaixo. Depois rode `docker compose --profile dev up -d api` |
 | Resposta diz que não encontrou a informação | O documento ainda está em processamento, a chave do provedor está sem saldo, ou a configuração das bases ficou com o padrão de Ollama | Aguarde o job, confira o saldo da chave e preencha `VLADE_DEFAULT_KB_CONFIG` |
+| Erro `unavailable` com a mensagem "returned no text after ... output tokens" | O modelo tem raciocínio e gastou todo o limite de saída antes de responder. A rota `openrouter/free` escolhe um modelo diferente a cada pergunta, e alguns modelos têm raciocínio | No Docker, o Compose desliga o raciocínio com `OPENROUTER_THINK=false`. Confira essa variável. Se o problema continuar, use um modelo fixo em `generation.model` e aumente `generation.max_output_tokens`, por exemplo para 4096 |
 | Porta 8000 ocupada | Outro serviço usa a porta | Mude `VLADE_API_HOST_PORT` no `.env` |
 | Falta de memória | Perfis com modelos locais ou com observabilidade ativos | Use somente o perfil `dev` no primeiro teste |
 

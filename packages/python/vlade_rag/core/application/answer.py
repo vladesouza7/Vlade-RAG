@@ -366,6 +366,17 @@ class AnswerQuery:
             except Exception:
                 self._record_llm_failure("generation")
                 raise
+            if not result.text.strip():
+                # A model with thinking can spend every output token before it answers. The
+                # answer is then empty: report it, do not turn it into "not found" (11.5).
+                self._record_llm_failure("generation")
+                raise ProviderUnavailable(
+                    f"The model '{result.model}' returned no text after "
+                    f"{result.usage.output_tokens} output tokens. A model with thinking can "
+                    "spend the whole limit before it answers: raise "
+                    f"generation.max_output_tokens (now {gen_cfg.max_output_tokens}) or choose "
+                    "a model without thinking."
+                )
             _record_generation(span, result, self.deps.limits.store_query_text)
         metrics = self.deps.metrics
         elapsed = time.perf_counter() - started
