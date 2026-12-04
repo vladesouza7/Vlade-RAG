@@ -20,7 +20,8 @@ MAX_UNKNOWN_WORDS = 1
 _SOCIAL_PHRASES = (
     "bom dia", "boa tarde", "boa noite", "muito obrigado", "muito obrigada", "muito bom",
     "muito boa", "bom trabalho", "boa resposta", "bom resultado", "boa explicacao", "bom demais",
-    "boa demais", "mandou bem", "ate logo", "ate mais", "ate breve", "good morning",
+    "boa demais", "mandou bem", "mandou muito bem", "show de bola", "nota dez", "tamo junto",
+    "ate logo", "ate mais", "ate breve", "good morning",
     "good afternoon", "good evening", "good job", "well done", "great job", "nice job",
     "see you", "thank you",
 )  # fmt: skip
@@ -37,7 +38,8 @@ _SOCIAL_WORDS = frozenset(
         "maravilhoso", "maravilhosa", "sensacional", "top", "genial", "massa", "beleza", "blz",
         "ok", "okay", "certo", "entendi", "tchau", "adeus", "hello", "hi", "hey", "thanks",
         "thx", "great", "awesome", "excellent", "perfect", "nice", "amazing", "congrats",
-        "congratulations", "bye", "goodbye", "cheers",
+        "congratulations", "bye", "goodbye", "cheers", "bacana", "arrasou", "brilhante",
+        "fantastico", "fantastica", "gratidao", "obrigadao", "tmj", "ty", "tks",
     }
 )  # fmt: skip
 # Words that a social message can have without changing its meaning.
@@ -68,10 +70,13 @@ _REQUEST_WORDS = frozenset(
         "quantas", "porque", "oque", "explique", "explica", "resuma", "resume",
         "liste", "lista", "mostre", "mostra", "diga", "fale", "informe", "preciso", "quero",
         "gostaria", "pode", "poderia", "consegue", "sabe", "existe", "tem", "what", "when",
-        "where", "how", "who", "why", "which", "whose", "explain", "summarize", "list", "show",
-        "tell", "need", "want", "could", "would", "can", "does", "do",
+        "where", "how", "who", "why", "which", "whose", "explain", "summarize", "list", "tell",
+        "need", "want", "could", "would", "can", "does",
     }
 )  # fmt: skip
+# Requests whose verb is also a social word: "show" praises in Portuguese ("show de bola") and
+# asks in English ("show me the contract"). A word must not be in two of these sets.
+_REQUEST_PHRASES = ("show me", "show us", "show the", "show all", "show my", "show your")
 
 _NON_WORD = re.compile(r"[^a-z0-9]+")
 
@@ -95,6 +100,8 @@ def is_social_message(text: str) -> bool:
     """True when the text is only a greeting, a thank-you, a compliment or a goodbye."""
     normalized = _normalize(text)
     if not normalized or len(normalized.split()) > MAX_WORDS:
+        return False
+    if any(re.search(rf"\b{re.escape(phrase)}\b", normalized) for phrase in _REQUEST_PHRASES):
         return False
     rest, social_question = _remove_phrases(normalized, _SOCIAL_QUESTIONS)
     if "?" in text and not social_question:
