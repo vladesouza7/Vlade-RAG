@@ -1,24 +1,47 @@
 """Streamlit chat to try a Vlade-RAG server: choose a base, send files, ask questions.
 
-Run: uv run streamlit run app.py (see README.md).
+Three screens share the sidebar: the chat, the LLM-Wiki of the base (OKF pages) and the
+knowledge graph. Run: uv run streamlit run app.py (see README.md).
 """
 
 from __future__ import annotations
 
 import os
 import uuid
+from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Any
 
 import streamlit as st
 
-from vlade_chat.client import FILE_KEY, VladeApiError, VladeClient, file_filter
+from vlade_chat.client import FILE_KEY, VladeApiError, VladeClient, file_filter, graph_kb_config
 from vlade_chat.markdown import safe_markdown
-from vlade_chat.messages import job_failure_message
+from vlade_chat.messages import feature_error_message, job_failure_message
+from vlade_chat.okf import OKF_EXAMPLE, merge_filters, okf_filter, split_frontmatter
 from vlade_chat.slug import SLUG, slugify
 
 st.set_page_config(page_title="Vlade-RAG Chat", page_icon="💬", layout="wide")
 
 UPLOAD_TYPES = ["md", "markdown", "txt", "html", "htm", "pdf", "docx"]
+SCREENS = ["Chat", "Wiki", "Grafo"]
+GRAPH_MODES = ["padrão da base", "hybrid", "local", "global", "mix", "naive"]
+
+
+@dataclass(frozen=True, slots=True)
+class Setup:
+    """What the sidebar chose."""
+
+    client: VladeClient
+    base: dict[str, Any]
+    screen: str
+    filters: dict[str, Any] | None
+    can_chat: bool
+    top_k: int
+    stream: bool
+
+    @property
+    def slug(self) -> str:
+        return str(self.base["slug"])
 
 
 # ------------------------------------------------------------------------ state
@@ -29,6 +52,9 @@ def _state() -> Any:
     ss.setdefault("history", {})  # base slug -> list of chat messages
     ss.setdefault("doc_texts", {})  # document id -> normalized text, for citation excerpts
     ss.setdefault("uploader_key", 0)
+    ss.setdefault("wiki_ok", {})  # base slug -> the server answers the wiki routes
+    ss.setdefault("wiki_flash", {})  # base slug -> message to show after a rerun
+    ss.setdefault("wiki_selected", {})  # base slug -> path of the page on screen
     return ss
 
 
@@ -41,21 +67,36 @@ def _client(url: str, key: str) -> VladeClient | None:
             ss.client.close()
         ss.client = VladeClient(url, key)
         ss.client_conf = (url, key)
+        ss.wiki_ok = {}  # another server or key: ask again
     return ss.client  # type: ignore[no-any-return]
 
 
 def _error(exc: VladeApiError) -> None:
-    if exc.status == 0:
+    known = feature_error_message(exc)
+    if known:
+        st.error(known)
+    elif exc.status == 0:
         st.error(f"Sem conexão com a API: {exc.detail}")
     else:
         st.error(f"A API respondeu {exc.status} ({exc.code}): {exc.detail}")
 
 
+def wiki_available(client: VladeClient, ss: Any, base: str) -> bool:
+    """True when the server has the LLM-Wiki on. The answer stays in the session."""
+    if base not in ss.wiki_ok:
+        try:
+            client.wiki_pages(base)
+            ss.wiki_ok[base] = True
+        except VladeApiError:
+            ss.wiki_ok[base] = False  # the Wiki screen shows the reason
+    return bool(ss.wiki_ok[base])
+
+
 # ---------------------------------------------------------------------- sidebar
 
 
-def sidebar(ss: Any) -> tuple[VladeClient, str, dict[str, Any] | None, int, bool] | None:
-    """Draw the sidebar. Returns (client, base, filter, top_k, stream) when the chat can run."""
+def sidebar(ss: Any) -> Setup | None:
+    """Draw the sidebar. Returns the setup when a base is chosen."""
     with st.sidebar:
         st.header("Conexão")
         url = st.text_input(
@@ -84,11 +125,13 @@ def sidebar(ss: Any) -> tuple[VladeClient, str, dict[str, Any] | None, int, bool
         if not bases:
             st.info("Crie uma base para começar.")
             return None
-        slugs = [b["slug"] for b in bases]
+        by_slug = {b["slug"]: b for b in bases}
+        slugs = list(by_slug)
         names = {b["slug"]: f"{b['name']} ({b['slug']}, {b['document_count']} docs)" for b in bases}
         default = slugs.index(ss.get("selected_base")) if ss.get("selected_base") in slugs else 0
         base = st.selectbox("Base", slugs, index=default, format_func=names.__getitem__)
         ss.selected_base = base
+        screen = st.segmented_control("Tela", SCREENS, default="Chat", key="screen") or "Chat"
 
         st.header("Arquivos")
         upload_files(client, base, ss)
@@ -97,18 +140,25 @@ def sidebar(ss: Any) -> tuple[VladeClient, str, dict[str, Any] | None, int, bool
         except VladeApiError as exc:
             _error(exc)
             return None
-        filters, can_chat = choose_files(docs)
+        files, can_chat = choose_files(docs)
         delete_file(client, base, docs)
 
         st.header("Opções")
         top_k = st.slider("Trechos no contexto (top_k)", 1, 20, 8)
         stream = st.toggle("Resposta em streaming", value=True)
+        okf = okf_filter_form()
         if st.button("Limpar conversa"):
             ss.history[base] = []
             st.rerun()
-    if not can_chat:
-        return None
-    return client, base, filters, top_k, stream
+    return Setup(
+        client=client,
+        base=by_slug[base],
+        screen=screen,
+        filters=merge_filters(files, okf),
+        can_chat=can_chat,
+        top_k=top_k,
+        stream=stream,
+    )
 
 
 def _name_changed() -> None:
@@ -126,7 +176,7 @@ def _slug_changed() -> None:
 
 def create_base_form(client: VladeClient, ss: Any) -> None:
     if ss.pop("reset_new_kb", False):  # widget values change only before the widgets run
-        ss.new_kb_name, ss.new_kb_slug = "", ""
+        ss.new_kb_name, ss.new_kb_slug, ss.new_kb_graph = "", "", False
     ss.setdefault("slug_edited", False)
     name = st.text_input(
         "Nome", placeholder="Minha base", key="new_kb_name", on_change=_name_changed
@@ -138,13 +188,48 @@ def create_base_form(client: VladeClient, ss: Any) -> None:
         on_change=_slug_changed,
         help="Preenchido a partir do nome. Você pode editar.",
     )
-    if not st.button("Criar", disabled=not (slug and name)):
+    graph = st.checkbox(
+        "Ligar o grafo de conhecimento (LightRAG)",
+        key="new_kb_graph",
+        help=(
+            "O modelo de extração lê cada trecho de cada documento e gasta créditos do "
+            "provedor. O servidor precisa de VLADE_GRAPH__DATABASE_URL."
+        ),
+    )
+    config = None
+    if graph:
+        provider = st.text_input(
+            "Provedor do modelo de extração",
+            os.environ.get("VLADE_CHAT_GRAPH_PROVIDER", "openrouter"),
+            key="new_kb_graph_provider",
+        )
+        model = st.text_input(
+            "Modelo de extração",
+            os.environ.get("VLADE_CHAT_GRAPH_MODEL", ""),
+            key="new_kb_graph_model",
+            help="Use um modelo grande (32B ou mais), com contexto de 32k e sem raciocínio.",
+        )
+        max_tokens = st.number_input(
+            "Tokens de saída da extração",
+            min_value=256,
+            max_value=32768,
+            value=int(os.environ.get("VLADE_CHAT_GRAPH_MAX_OUTPUT_TOKENS", "4096")),
+            step=1024,
+            key="new_kb_graph_tokens",
+            help=(
+                "Um modelo com raciocínio gasta tokens de saída antes da resposta. "
+                "Com um limite baixo, a resposta da extração pode vir vazia."
+            ),
+        )
+        config = graph_kb_config(provider, model, int(max_tokens))
+    ready = slug and name and (not graph or (provider.strip() and model.strip()))
+    if not st.button("Criar", disabled=not ready):
         return
     if not SLUG.match(slug):
         st.error("Use letras minúsculas, números e hífens no slug, até 63 caracteres.")
         return
     try:
-        client.create_knowledge_base(slug, name)
+        client.create_knowledge_base(slug, name, config)
     except VladeApiError as exc:
         _error(exc)
         return
@@ -160,6 +245,16 @@ def upload_files(client: VladeClient, base: str, ss: Any) -> None:
         accept_multiple_files=True,
         key=f"uploader-{ss.uploader_key}",
     )
+    with st.expander("Documento OKF (Markdown com frontmatter)"):
+        st.caption(
+            "Um arquivo Markdown pode começar com um frontmatter OKF v0.2. A API grava os "
+            "campos nos metadados dos trechos, com o prefixo okf_, e usa o title como título. "
+            "O filtro OKF, em Opções, usa os campos type e status."
+        )
+        st.code(OKF_EXAMPLE, language="markdown")
+        st.download_button(
+            "Baixar o exemplo", OKF_EXAMPLE, file_name="exemplo-okf.md", mime="text/markdown"
+        )
     if files and st.button(f"Enviar {len(files)} arquivo(s)", type="primary"):
         # Keep the result in the session: st.rerun() below clears what this run drew.
         ss.upload_report = (base, [send_file(client, base, file) for file in files])
@@ -228,6 +323,18 @@ def choose_files(docs: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, boo
     return file_filter(selected, list(chat_docs)), True
 
 
+def okf_filter_form() -> dict[str, Any] | None:
+    """Optional filter on the OKF frontmatter of the documents (fields okf_type, okf_status)."""
+    with st.expander("Filtro OKF"):
+        st.caption(
+            "Com um valor, o chat usa só os trechos de documentos OKF com esse campo. "
+            "Um documento sem frontmatter OKF fica fora."
+        )
+        okf_type = st.text_input("type", placeholder="concept", key="okf_type")
+        okf_status = st.text_input("status", placeholder="stable", key="okf_status")
+    return okf_filter(okf_type, okf_status)
+
+
 def delete_file(client: VladeClient, base: str, docs: list[dict[str, Any]]) -> None:
     if not docs:
         return
@@ -281,6 +388,29 @@ def show_details(client: VladeClient, ss: Any, base: str, message: dict[str, Any
         )
 
 
+def save_to_wiki(client: VladeClient, ss: Any, base: str, index: int, question: str) -> None:
+    """Button that turns the subject of a question into a wiki page (LLM-Wiki, ADR-0033)."""
+    with st.popover("Salvar na wiki"):
+        st.caption(
+            "O modelo da base lê os trechos sobre o tema e escreve uma página OKF com "
+            "citações. Uma página com o mesmo nome de arquivo é substituída."
+        )
+        subject = st.text_input(
+            "Tema da página", value=question, key=f"wiki-subject-{base}-{index}"
+        )
+        if st.button(
+            "Gerar a página", key=f"wiki-save-{base}-{index}", disabled=not subject.strip()
+        ):
+            with st.spinner("Gerando a página..."):
+                try:
+                    view = client.wiki_synthesize(base, subject.strip())
+                except VladeApiError as exc:
+                    _error(exc)
+                    return
+            ss.wiki_selected[base] = view["path"]
+            st.success(f"Página {view['path']} salva. Abra a tela Wiki para ler.")
+
+
 def answer(
     client: VladeClient,
     base: str,
@@ -300,6 +430,7 @@ def answer(
             "content": out["answer"],
             "citations": out["citations"],
             "meta": meta,
+            "question": question,
         }
 
     placeholder = st.empty()
@@ -318,26 +449,43 @@ def answer(
         elif event.name == "error":
             raise VladeApiError(0, event.data.get("code", "error"), event.data.get("message", ""))
     placeholder.markdown(safe_markdown(text))
-    return {"role": "assistant", "content": text, "citations": citations, "meta": meta}
+    return {
+        "role": "assistant",
+        "content": text,
+        "citations": citations,
+        "meta": meta,
+        "question": question,
+    }
 
 
-def main() -> None:
-    ss = _state()
-    st.title("💬 Vlade-RAG Chat")
-    ready = sidebar(ss)
-    if ready is None:
-        st.info("Configure a conexão, escolha a base e envie arquivos na barra lateral.")
+def scope_label(filters: dict[str, Any] | None) -> str:
+    if not filters:
+        return "todos os arquivos"
+    parts = []
+    if FILE_KEY in filters:
+        parts.append(f"{len(filters[FILE_KEY]['in'])} arquivo(s)")
+    okf = [f"{key[4:]} = {value}" for key, value in filters.items() if key.startswith("okf_")]
+    if okf:
+        parts.append("filtro OKF " + ", ".join(okf))
+    return " · ".join(parts)
+
+
+def chat_screen(setup: Setup, ss: Any) -> None:
+    client, base = setup.client, setup.slug
+    if not setup.can_chat:
+        st.info("Envie arquivos e marque pelo menos um arquivo na barra lateral.")
         return
-    client, base, filters, top_k, stream = ready
-    scope = "todos os arquivos" if filters is None else f"{len(filters[FILE_KEY]['in'])} arquivo(s)"
-    st.caption(f"Base **{base}** · usando {scope}")
+    st.caption(f"Base **{base}** · usando {safe_markdown(scope_label(setup.filters))}")
+    wiki = wiki_available(client, ss, base)
 
     history = ss.history.setdefault(base, [])
-    for message in history:
+    for index, message in enumerate(history):
         with st.chat_message(message["role"]):
             st.markdown(safe_markdown(message["content"]))
             if message["role"] == "assistant":
                 show_details(client, ss, base, message)
+                if wiki and message.get("question"):
+                    save_to_wiki(client, ss, base, index, message["question"])
 
     question = st.chat_input("Pergunte sobre os documentos da base")
     if not question:
@@ -347,12 +495,175 @@ def main() -> None:
         st.markdown(safe_markdown(question))
     with st.chat_message("assistant"):
         try:
-            reply = answer(client, base, question, filters, top_k, stream)
+            reply = answer(client, base, question, setup.filters, setup.top_k, setup.stream)
         except VladeApiError as exc:
             _error(exc)
             return
         show_details(client, ss, base, reply)
+        if wiki:
+            save_to_wiki(client, ss, base, len(history), question)
     history.append(reply)
+
+
+# ------------------------------------------------------------------------- wiki
+
+
+def wiki_screen(setup: Setup, ss: Any) -> None:
+    client, base = setup.client, setup.slug
+    st.subheader("LLM-Wiki")
+    st.caption(
+        "Páginas OKF v0.2 que o modelo da base escreve a partir dos documentos, com citações. "
+        "As fontes da base não mudam. A wiki fica ao lado delas."
+    )
+    try:
+        pages = client.wiki_pages(base)
+    except VladeApiError as exc:
+        _error(exc)
+        return
+    ss.wiki_ok[base] = True
+    flash = ss.wiki_flash.pop(base, None)
+    if flash:
+        st.success(flash)
+
+    with st.expander("Gerar página", expanded=not pages):
+        subject = st.text_input("Tema", key=f"wiki-new-subject-{base}")
+        new_path = st.text_input(
+            "Arquivo (opcional)",
+            key=f"wiki-new-path-{base}",
+            placeholder="tema.md",
+            help="Sem valor, o nome vem do tema.",
+        )
+        if st.button("Gerar", type="primary", disabled=not subject.strip()):
+            with st.spinner("Gerando a página com o modelo da base..."):
+                try:
+                    view = client.wiki_synthesize(base, subject.strip(), new_path.strip() or None)
+                except VladeApiError as exc:
+                    _error(exc)
+                    return
+            ss.wiki_selected[base] = view["path"]
+            ss.wiki_flash[base] = f"Página {view['path']} gerada."
+            st.rerun()
+
+    if st.button("Verificar a wiki (lint)", disabled=not pages):
+        try:
+            report = client.wiki_lint(base)
+        except VladeApiError as exc:
+            _error(exc)
+        else:
+            summary = f"{report['pages']} página(s), {report['links']} link(s)."
+            if report["problems"]:
+                problems = "\n".join(f"- {safe_markdown(p)}" for p in report["problems"])
+                st.warning(f"{summary}\n\n{problems}")
+            else:
+                st.success(summary + " Nenhum problema.")
+
+    if not pages:
+        st.info("A wiki desta base está vazia. Gere a primeira página acima.")
+        return
+    by_path = {p["path"]: p for p in pages}
+    paths = sorted(by_path)
+    chosen = ss.wiki_selected.get(base)
+    default = paths.index(chosen) if chosen in paths else 0
+    path = st.selectbox(
+        "Página",
+        paths,
+        index=default,
+        format_func=lambda p: f"{by_path[p]['title'] or p} ({p})",
+    )
+    ss.wiki_selected[base] = path
+    show_wiki_page(by_path[path])
+
+
+def show_wiki_page(page: dict[str, Any]) -> None:
+    frontmatter, body = split_frontmatter(page["content"])
+    st.caption(
+        safe_markdown(
+            f"Tipo OKF: {page['type']}"
+            + (f" · {page['description']}" if page.get("description") else "")
+        )
+    )
+    with st.container(border=True):
+        st.markdown(safe_markdown(body))
+    with st.expander("Frontmatter OKF (fontes, geração, status)"):
+        st.code(frontmatter or "(sem frontmatter)", language="yaml")
+    st.download_button(
+        "Baixar a página (.md)",
+        page["content"],
+        file_name=PurePosixPath(page["path"]).name,
+        mime="text/markdown",
+    )
+
+
+# ------------------------------------------------------------------------ graph
+
+
+def graph_screen(setup: Setup) -> None:
+    client, base = setup.client, setup.slug
+    config = setup.base.get("config") or {}
+    graph = config.get("graph") or {}
+    retrievers = (config.get("retrieval") or {}).get("retrievers") or []
+    st.subheader("Grafo de conhecimento (LightRAG)")
+    if graph.get("enabled"):
+        in_chat = (
+            "O chat usa o grafo nas respostas (retriever graph)."
+            if "graph" in retrievers
+            else "O chat não usa o grafo nas respostas: a base não tem o retriever graph."
+        )
+        st.caption(
+            safe_markdown(
+                f"Grafo ligado nesta base · modelo de extração {graph.get('model')} · "
+                f"modo {graph.get('mode')}. {in_chat}"
+            )
+        )
+    else:
+        st.warning(
+            "O grafo está desligado nesta base. A busca abaixo devolve um erro. O grafo é "
+            "ligado na configuração da base (graph.enabled e graph.model), e o servidor "
+            "precisa de VLADE_GRAPH__DATABASE_URL."
+        )
+    query = st.text_input("Pergunta ou termo", key=f"graph-query-{base}")
+    mode = st.selectbox("Modo", GRAPH_MODES)
+    if not st.button("Buscar no grafo", type="primary", disabled=not query.strip()):
+        return
+    with st.spinner("Buscando no grafo..."):
+        try:
+            out = client.graph_search(
+                base, query.strip(), mode=None if mode == GRAPH_MODES[0] else mode
+            )
+        except VladeApiError as exc:
+            _error(exc)
+            return
+    entities, relations, chunks = out["entities"], out["relations"], out["chunks"]
+    st.caption(
+        f"{len(entities)} entidade(s), {len(relations)} relação(ões), {len(chunks)} trecho(s)."
+    )
+    if entities:
+        st.markdown("**Entidades**")
+        st.dataframe(entities, width="stretch", hide_index=True)
+    if relations:
+        st.markdown("**Relações**")
+        st.dataframe(relations, width="stretch", hide_index=True)
+    for hit in chunks:
+        with st.expander(safe_markdown(f"[{hit['rank']}] {hit['document_title']}")):
+            st.caption(safe_markdown(hit["text"][:1200]))
+
+
+# ------------------------------------------------------------------------- main
+
+
+def main() -> None:
+    ss = _state()
+    st.title("💬 Vlade-RAG Chat")
+    setup = sidebar(ss)
+    if setup is None:
+        st.info("Configure a conexão e escolha a base na barra lateral.")
+        return
+    if setup.screen == "Wiki":
+        wiki_screen(setup, ss)
+    elif setup.screen == "Grafo":
+        graph_screen(setup)
+    else:
+        chat_screen(setup, ss)
 
 
 main()

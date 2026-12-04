@@ -10,7 +10,46 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from vlade_chat.client import FINAL_JOB_STATUSES
+from vlade_chat.client import FINAL_JOB_STATUSES, VladeApiError
+
+# Errors of the wiki and graph routes, in the words of the user. Key: (HTTP status, start of the
+# English detail that the API writes in vlade_rag.core.application).
+_FEATURE_ERRORS = {
+    (404, "This server has no wiki store configured"): (
+        "O servidor não tem a LLM-Wiki ligada. Defina VLADE_WIKI__ENABLED=true no arquivo .env "
+        "do servidor e reinicie a API."
+    ),
+    (404, "This server has no OKF codec configured"): (
+        "O servidor não tem a LLM-Wiki ligada. Defina VLADE_WIKI__ENABLED=true no arquivo .env "
+        "do servidor e reinicie a API."
+    ),
+    (422, "No source chunks were found"): (
+        "A base não tem trechos sobre este tema. Envie documentos sobre o tema ou escreva o "
+        "tema com outras palavras."
+    ),
+    (422, "The knowledge graph is not configured on this server"): (
+        "O servidor não tem o grafo de conhecimento. Defina VLADE_GRAPH__DATABASE_URL no arquivo "
+        ".env do servidor, crie a base de dados vlade_graph e reinicie a API."
+    ),
+    (422, "The knowledge graph is not enabled for the base"): (
+        "Esta base não usa o grafo de conhecimento. O grafo é ligado na configuração da base "
+        "(graph.enabled e graph.model)."
+    ),
+}
+
+
+def feature_error_message(exc: VladeApiError) -> str | None:
+    """The message for a known error of the wiki or graph routes. ``None``: not known."""
+    for (status, start), message in _FEATURE_ERRORS.items():
+        if exc.status == status and exc.detail.startswith(start):
+            return message
+    if exc.status == 503 and "empty wiki page" in exc.detail:
+        return (
+            "O modelo devolveu uma página vazia. A página antiga não mudou. "
+            "Tente de novo ou use outro modelo de geração na base."
+        )
+    return None
+
 
 # Ingestion steps (vlade_rag.core.application.ingestion), in the words of the user.
 STEP_LABELS = {

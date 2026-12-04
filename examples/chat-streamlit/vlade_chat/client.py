@@ -108,8 +108,13 @@ class VladeClient:
     def list_knowledge_bases(self) -> list[dict[str, Any]]:
         return list(self._request("GET", "/v1/knowledge-bases"))
 
-    def create_knowledge_base(self, slug: str, name: str) -> dict[str, Any]:
-        body = {"slug": slug, "name": name}
+    def create_knowledge_base(
+        self, slug: str, name: str, config: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """``config`` is partial: the server merges it over its default configuration."""
+        body: dict[str, Any] = {"slug": slug, "name": name}
+        if config:
+            body["config"] = config
         return dict(self._request("POST", "/v1/knowledge-bases", json=body))
 
     # ---------------------------------------------------------------- documents
@@ -150,6 +155,37 @@ class VladeClient:
     def delete_document(self, kb: str, document_id: str) -> dict[str, Any]:
         url = f"/v1/knowledge-bases/{kb}/documents/{document_id}"
         return dict(self._request("DELETE", url, params={"confirm": "true"}))
+
+    # ------------------------------------------------------- LLM-Wiki (ADR-0033)
+
+    def wiki_pages(self, kb: str) -> list[dict[str, Any]]:
+        """The OKF pages of the wiki, with ``content`` (frontmatter and body)."""
+        return list(self._request("GET", f"/v1/knowledge-bases/{kb}/wiki/pages"))
+
+    def wiki_synthesize(self, kb: str, subject: str, path: str | None = None) -> dict[str, Any]:
+        """Ask the model of the base for a wiki page about ``subject``, with citations."""
+        body: dict[str, Any] = {"subject": subject}
+        if path:
+            body["path"] = path
+        url = f"/v1/knowledge-bases/{kb}/wiki/synthesize"
+        return dict(self._request("POST", url, json=body))
+
+    def wiki_lint(self, kb: str) -> dict[str, Any]:
+        return dict(self._request("POST", f"/v1/knowledge-bases/{kb}/wiki/lint"))
+
+    # ------------------------------------------------- knowledge graph (ADR-0032)
+
+    def graph_search(
+        self, kb: str, query: str, *, mode: str | None = None, top_k: int | None = None
+    ) -> dict[str, Any]:
+        """Entities, relations and supporting chunks of the knowledge graph of the base."""
+        body: dict[str, Any] = {"query": query}
+        if mode:
+            body["mode"] = mode
+        if top_k:
+            body["top_k"] = top_k
+        url = f"/v1/knowledge-bases/{kb}/graph/search"
+        return dict(self._request("POST", url, json=body))
 
     # -------------------------------------------------------------------- query
 
@@ -193,6 +229,21 @@ def _query_body(
     if top_k:
         body["top_k"] = top_k
     return body
+
+
+def graph_kb_config(
+    provider: str, model: str, max_output_tokens: int | None = None
+) -> dict[str, Any]:
+    """Partial base configuration that turns on the knowledge graph (ADR-0032).
+
+    The extraction model reads every chunk of every document. The ``graph`` retriever puts the
+    graph in the RRF fusion of each chat answer, next to the default retrievers. A model that
+    always reasons needs a larger ``max_output_tokens``: the reasoning uses output tokens.
+    """
+    graph: dict[str, Any] = {"enabled": True, "provider": provider.strip(), "model": model.strip()}
+    if max_output_tokens:
+        graph["max_output_tokens"] = max_output_tokens
+    return {"graph": graph, "retrieval": {"retrievers": ["dense", "lexical", "graph"]}}
 
 
 def file_filter(selected: list[str], selectable: list[str]) -> dict[str, Any] | None:

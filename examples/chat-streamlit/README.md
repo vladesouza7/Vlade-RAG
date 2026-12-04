@@ -10,7 +10,53 @@ Este app é um cliente da API REST do Vlade-RAG. Ele serve para simular o uso do
 - Lista os arquivos da base. Você marca os arquivos que o chat usa.
 - Apaga um arquivo depois de uma confirmação.
 - Mostra a resposta em streaming, com as fontes, o trecho citado, o modelo e os tokens.
-- Não mostra imagens nem links da resposta e dos trechos. Um documento malicioso pode pedir ao modelo uma imagem com uma URL externa, e o navegador acessaria essa URL. O app mostra o texto do link e a URL como texto.
+- Não mostra imagens nem links da resposta e dos trechos. Um documento malicioso pode pedir ao modelo uma imagem com uma URL externa, e o navegador acessaria essa URL. O app mostra o texto do link e a URL como texto. A mesma regra vale para as páginas da wiki e para os resultados do grafo.
+- Tem três telas, que você escolhe na barra lateral: Chat, Wiki e Grafo.
+
+## LLM-Wiki, OKF e grafo
+
+O app usa as funções da fase 6 (ADR-0032 e ADR-0033). Cada função precisa de uma configuração no servidor:
+
+| Função | Configuração no servidor | Papel da chave |
+|---|---|---|
+| Tela Wiki: ler páginas e rodar o lint | `VLADE_WIKI__ENABLED=true` | `reader` |
+| Tela Wiki: gerar página. Chat: botão "Salvar na wiki" | `VLADE_WIKI__ENABLED=true` | `writer` |
+| Filtro OKF | Nenhuma. O parser de Markdown lê o frontmatter OKF | `reader` |
+| Tela Grafo | `VLADE_GRAPH__DATABASE_URL`, a base de dados `vlade_graph` e `graph.enabled` na base | `reader` |
+
+### Tela Wiki
+
+A tela lista as páginas OKF da base. Para cada página, a tela mostra o corpo, o frontmatter (fontes, geração e status) e um botão para baixar o arquivo `.md`.
+
+- **Gerar página:** digite um tema. O modelo de geração da base lê no máximo `VLADE_WIKI__MAX_SOURCES` trechos sobre o tema e escreve a página com citações. O servidor substitui uma página com o mesmo nome de arquivo.
+- **Verificar a wiki (lint):** mostra links quebrados, páginas órfãs, páginas vencidas e arquivos `index.md` e `log.md` ausentes. O lint não chama o modelo.
+
+No chat, cada resposta tem o botão **Salvar na wiki**. O botão gera uma página com a pergunta como tema. Você pode editar o tema antes de gerar. Cada página gerada faz uma chamada ao modelo e gasta créditos do provedor.
+
+O botão aparece só quando o servidor tem a wiki ligada. Se a wiki está desligada, a tela Wiki mostra a variável que falta.
+
+### Filtro OKF
+
+Um arquivo Markdown pode começar com um frontmatter OKF v0.2. A API grava os campos nos metadados dos trechos com o prefixo `okf_` e usa o campo `title` como título do documento. A seção **Documento OKF**, abaixo do envio de arquivos, mostra um exemplo.
+
+Em **Opções > Filtro OKF**, digite um valor em `type` ou em `status`. O chat usa só os trechos de documentos com esse valor. Um documento sem frontmatter OKF fica fora. O app junta o filtro OKF ao filtro de arquivos: as duas condições valem.
+
+O filtro não aceita `tags`. A API compara um valor só, e `tags` é uma lista.
+
+### Tela Grafo
+
+A tela mostra se a base usa o grafo e se o chat usa o retriever `graph`. Digite uma pergunta ou um termo e clique em **Buscar no grafo**. A tela mostra as entidades, as relações e os trechos que sustentam o resultado.
+
+O grafo fica desligado por padrão. Para ligar o grafo, o servidor precisa de `VLADE_GRAPH__DATABASE_URL` e da base de dados `vlade_graph`. A base de conhecimento precisa de `graph.enabled` e `graph.model` na configuração. Veja o ADR-0032.
+
+Para criar uma base com o grafo pelo app:
+
+1. Na barra lateral, abra **Criar base**.
+2. Marque **Ligar o grafo de conhecimento (LightRAG)**.
+3. Informe o provedor, o modelo de extração e o limite de tokens de saída da extração. As variáveis `VLADE_CHAT_GRAPH_PROVIDER`, `VLADE_CHAT_GRAPH_MODEL` e `VLADE_CHAT_GRAPH_MAX_OUTPUT_TOKENS` dão os valores iniciais dos três campos. Um modelo com raciocínio gasta tokens de saída antes da resposta. Para um modelo assim, use um limite maior que o padrão de 4096, por exemplo 16384.
+4. Clique em **Criar** e envie os arquivos.
+
+A base nova usa os retrievers `dense`, `lexical` e `graph`, e o chat usa o grafo em cada resposta. Depois de cada ingestão, o servidor roda um job `graph_index` por documento. O modelo de extração lê cada trecho do documento e gasta créditos do provedor. A API não muda a configuração de uma base que já existe. Para usar o grafo com os documentos de uma base antiga, crie uma base nova e envie os arquivos de novo.
 
 ## Pré-requisitos
 

@@ -249,7 +249,7 @@ Objetivo: perguntas que comparam autores, conceitos ou eventos espalhados por mu
 | 6.9 | Persona por base (`generation.instructions`) | Pendente |
 | 6.10 | Front matter OKF v0.2 como metadados do documento | ADR-0033 · Concluída em 2026-11-25: módulo `vlade_rag.okf` no extra `okf`, com parser, escritor e verificação de conformidade. O parser de Markdown lê os campos OKF com o prefixo `okf_`. Corrigido em 2026-11-30: a ingestão grava esses campos nos metadados dos trechos, que os filtros de busca usam, e usa o `title` do frontmatter como título do documento. O teste `test_okf_frontmatter_reaches_title_and_chunk_metadata` cobre a API com memória e com PostgreSQL |
 | 6.11 | Parser bíblico (livro, capítulo, versículo) e parser EPUB | Pendente |
-| 6.12 | LLM-Wiki: páginas OKF geradas por base, `index.md`, `log.md`, `lint` e ferramentas MCP de leitura e escrita | ADR-0033 · Concluída em 2026-11-25: port `WikiStore`, adapters de arquivos e memória, casos de uso de leitura, escrita, exclusão, geração e lint, rotas na API e quatro ferramentas MCP. Só aparece quando o servidor configura `VLADE_WIKI__ENABLED=true` |
+| 6.12 | LLM-Wiki: páginas OKF geradas por base, `index.md`, `log.md`, `lint` e ferramentas MCP de leitura e escrita | ADR-0033 · Concluída em 2026-11-25: port `WikiStore`, adapters de arquivos e memória, casos de uso de leitura, escrita, exclusão, geração e lint, rotas na API e quatro ferramentas MCP. Só aparece quando o servidor configura `VLADE_WIKI__ENABLED=true`. Corrigido em 2026-12-04: a síntese lê `VLADE_WIKI__MAX_SOURCES`, o lint não marca como órfã a página única de uma wiki nova, e o `log.md` agrupa as entradas do mesmo dia. O app `examples/chat-streamlit` usa a wiki, o filtro OKF e a busca no grafo |
 
 **Critérios de aceite:**
 
