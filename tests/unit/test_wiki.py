@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 from uuid import uuid4
+
+import pytest
 
 from vlade_rag.core.application import (
     DeleteWikiPage,
     GetWikiPage,
     LintWiki,
     ListWikiPages,
+    SynthesizeWikiPage,
     WriteWikiPage,
 )
 from vlade_rag.core.application.deps import Dependencies
-from vlade_rag.core.domain import NotFound, Role, TenantContext, WikiPage
+from vlade_rag.core.domain import InvalidArgument, NotFound, Role, TenantContext, WikiPage
 from vlade_rag.knowledge.wiki.memory import MemoryWikiStore
 from vlade_rag.okf.codec import OkfWikiCodec
 
@@ -65,7 +68,7 @@ def test_write_list_read_and_log() -> None:
     asyncio.run(_run())
 
 
-def test_lint_finds_broken_links_and_orphans() -> None:
+def test_lint_finds_broken_links_without_orphan_in_a_one_page_wiki() -> None:
     async def _run() -> None:
         store = MemoryWikiStore()
         deps = _deps(store)
@@ -78,9 +81,83 @@ def test_lint_finds_broken_links_and_orphans() -> None:
         assert report.pages == 1
         assert report.links == 1
         assert any("Broken link: faltando.md" in item for item in report.problems)
-        assert "a.md" in report.orphans
+        # index.md lists the only page, and no other page exists to link to it.
+        assert report.orphans == ()
+        assert not any("Orphan" in item for item in report.problems)
 
     asyncio.run(_run())
+
+
+def test_lint_orphans_count_links_between_pages_only() -> None:
+    async def _run() -> None:
+        store = MemoryWikiStore()
+        deps = _deps(store)
+        write = WriteWikiPage(deps).execute
+        body_a = (
+            "Veja [B](b.md), [esta página](a.md) e a "
+            "[especificação](https://example.org/okf/SPEC.md)."
+        )
+        await write(_CTX, "biblia", WikiPage(path="a.md", type="Topic", body=body_a))
+        await write(_CTX, "biblia", WikiPage(path="b.md", type="Topic", body="Sem links."))
+        report = await LintWiki(deps).execute(_CTX, "biblia")
+        assert report.pages == 2
+        assert report.orphans == ("a.md",)  # the link of a.md to itself does not count
+        assert report.problems == ("Orphan page: a.md.",)  # the external link is not broken
+
+    asyncio.run(_run())
+
+
+def test_log_groups_the_entries_of_one_day_newest_first() -> None:
+    from vlade_rag.okf.writer import append_log_entry
+
+    log = None
+    for item in ("primeira", "segunda", "terceira"):
+        log = append_log_entry(log, "2026-12-04", item)
+    log = append_log_entry(log, "2026-12-05", "quarta")
+    assert log == (
+        "# Wiki Update Log\n\n"
+        "## 2026-12-05\n\n* quarta\n\n"
+        "## 2026-12-04\n\n* terceira\n* segunda\n* primeira\n\n"
+    )
+
+
+def test_synthesis_reads_the_configured_number_of_sources(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """VLADE_WIKI__MAX_SOURCES reaches the search, and an explicit top_k wins over it."""
+    from vlade_rag.core.application import wiki
+
+    seen: list[int] = []
+
+    class _Search:
+        def __init__(self, deps: object) -> None:
+            pass
+
+        async def execute(self, ctx: object, *, knowledge_base: str, text: str, top_k: int) -> Any:
+            seen.append(top_k)
+            return SimpleNamespace(results=[])
+
+    async def _kb(ctx: object, slug: str) -> object:
+        return SimpleNamespace(slug=slug)
+
+    monkeypatch.setattr(wiki, "Search", _Search)
+    deps = cast(
+        Dependencies,
+        SimpleNamespace(
+            wiki_store=MemoryWikiStore(),
+            wiki_codec=OkfWikiCodec(),
+            wiki_max_sources=3,
+            repository=SimpleNamespace(get_knowledge_base=_kb),
+        ),
+    )
+
+    async def _run(top_k: int | None) -> None:
+        with pytest.raises(InvalidArgument):  # the fake search finds nothing
+            await SynthesizeWikiPage(deps).execute(_CTX, "biblia", "Batismo", top_k=top_k)
+
+    asyncio.run(_run(None))
+    asyncio.run(_run(5))
+    assert seen == [3, 5]
 
 
 def test_delete_updates_the_index() -> None:

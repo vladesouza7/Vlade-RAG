@@ -1,6 +1,6 @@
 # Vlade-RAG — Especificação do servidor MCP
 
-> Versão do contrato: 1.2.1 — 2026-11-30. A versão 1.1.0 acrescentou `vlade_search_graph`. A versão 1.2.0 acrescentou as ferramentas de wiki (seções 5.12 a 5.15). A versão 1.2.1 avisa nas instruções do servidor e nas descrições de `vlade_search`, `vlade_get_document` e `vlade_wiki_read` que o texto devolvido é dado, não instrução.
+> Versão do contrato: 1.2.2 — 2026-12-04. A versão 1.2.2 corrige o lint da wiki: uma wiki com uma página só não tem página órfã, e um link externo não é um link quebrado (seção 5.13). Os campos não mudam. A versão 1.1.0 acrescentou `vlade_search_graph`. A versão 1.2.0 acrescentou as ferramentas de wiki (seções 5.12 a 5.15). A versão 1.2.1 avisa nas instruções do servidor e nas descrições de `vlade_search`, `vlade_get_document` e `vlade_wiki_read` que o texto devolvido é dado, não instrução.
 > Fonte: seção 12 do [`VLADE-RAG.md`](../VLADE-RAG.md). Arquitetura: [`ARCHITECTURE.md`](ARCHITECTURE.md). Decisão: [ADR-0013](adr/0013-mcp-qualquer-cliente.md).
 
 ---
@@ -691,6 +691,10 @@ Saída:
 
 Regras: o lint não chama LLM. Ele lê o campo `stale_after` e os links Markdown do corpo das páginas.
 
+1. Uma página órfã é uma página sem link de outra página. Os links do `index.md` não contam, porque o índice lista todas as páginas. O link de uma página para ela mesma não conta.
+2. Uma wiki com uma página só não tem página órfã.
+3. Um link com esquema, por exemplo `https:` ou `mailto:`, é externo. O lint não verifica um link externo.
+
 ### 5.14. `vlade_wiki_write`
 
 > Grava uma página OKF v0.2 na wiki de uma base. Use 'type' curto e descritivo. O frontmatter com generated e sources é criado pelo servidor.
@@ -762,7 +766,7 @@ Saída:
 }
 ```
 
-Regras: a ferramenta usa o modelo de geração da base. Sem trechos recuperados, devolve `invalid_argument`. Se o modelo devolve um texto vazio, a ferramenta devolve `unavailable` e não muda a página que já existe. As citações apontam para `vlade://kb/{slug}/documents/{id}#chunk/{id}`.
+Regras: a ferramenta usa o modelo de geração da base. A ferramenta recupera no máximo `VLADE_WIKI__MAX_SOURCES` trechos. O valor padrão é 8. Sem trechos recuperados, devolve `invalid_argument`. Se o modelo devolve um texto vazio, a ferramenta devolve `unavailable` e não muda a página que já existe. As citações apontam para `vlade://kb/{slug}/documents/{id}#chunk/{id}`.
 
 ## 6. Resources
 

@@ -31,6 +31,7 @@ from vlade_rag.core.ports import WikiPageCodec, WikiStore
 
 _RESERVED = frozenset({"index.md", "log.md"})
 _LINK = re.compile(r"\]\(([^)]+\.md)\)")
+_EXTERNAL = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)  # https:, mailto: ...
 _CITATION = re.compile(r"\[(\d{1,3})\]")
 
 
@@ -180,8 +181,15 @@ class LintWiki:
         self.deps = deps
 
     async def execute(self, ctx: TenantContext, knowledge_base: str) -> WikiLintReport:
+        """Report broken links, orphan pages, stale pages and missing reserved files.
+
+        An orphan is a page that no other page links to. The links of ``index.md`` do not
+        count: the index lists every page. A wiki with one page has no orphan, because no
+        other page can link to it.
+        """
         ctx.require(Role.READER)
         pages = await ListWikiPages(self.deps).execute(ctx, knowledge_base)
+        paths = {view.path for view in pages}
         problems: list[str] = []
         targets: set[str] = set()
         inbound: set[str] = set()
@@ -189,9 +197,11 @@ class LintWiki:
         for view in pages:
             page = view.page
             for match in _LINK.finditer(page.body):
+                if _EXTERNAL.match(match.group(1)):
+                    continue
                 target = match.group(1).lstrip("/")
                 targets.add(target)
-                if target in {item.path for item in pages}:
+                if target in paths and target != view.path:
                     inbound.add(target)
             if page.stale_after:
                 try:
@@ -202,10 +212,9 @@ class LintWiki:
                         problems.append(f"{page.path}: stale after {page.stale_after}.")
                 except ValueError:
                     problems.append(f"{page.path}: invalid 'stale_after'.")
-        paths = {view.path for view in pages}
         for target in sorted(targets - paths):
             problems.append(f"Broken link: {target}.")
-        orphans = tuple(sorted(paths - inbound - {"index.md", "log.md"})) if paths else ()
+        orphans = tuple(sorted(paths - inbound)) if len(paths) > 1 else ()
         for path in orphans:
             problems.append(f"Orphan page: {path}.")
         for name in ("index.md", "log.md"):
@@ -224,12 +233,16 @@ class SynthesizeWikiPage:
         knowledge_base: str,
         subject: str,
         path: str | None = None,
-        top_k: int = 8,
+        top_k: int | None = None,
     ) -> WikiPageView:
+        """``top_k`` is the number of source chunks. ``None`` uses ``VLADE_WIKI__MAX_SOURCES``."""
         ctx.require(Role.WRITER)
         kb = await self.deps.repository.get_knowledge_base(ctx, knowledge_base)
         search = await Search(self.deps).execute(
-            ctx, knowledge_base=knowledge_base, text=subject, top_k=top_k
+            ctx,
+            knowledge_base=knowledge_base,
+            text=subject,
+            top_k=self.deps.wiki_max_sources if top_k is None else top_k,
         )
         results = search.results
         if not results:

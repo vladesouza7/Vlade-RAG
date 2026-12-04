@@ -500,6 +500,7 @@ async def build_runtime(
 
         deps.wiki_store = FileSystemWikiStore(settings.wiki.root)
         deps.wiki_codec = OkfWikiCodec()
+        deps.wiki_max_sources = settings.wiki.max_sources
     oidc = None
     if settings.auth.oidc.enabled:
         from vlade_rag.auth import OidcVerifier

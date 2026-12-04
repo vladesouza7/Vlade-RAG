@@ -145,6 +145,8 @@ class Dependencies:
     # LLM-Wiki store (task 6.12). None: no wiki tool is available.
     wiki_store: WikiStore | None = None
     wiki_codec: WikiPageCodec | None = None
+    # Source chunks that one wiki synthesis reads (VLADE_WIKI__MAX_SOURCES).
+    wiki_max_sources: int = 8
 
     def parser_for(self, mime_type: str) -> DocumentParser | None:
         for parser in self.parsers:

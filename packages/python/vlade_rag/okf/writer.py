@@ -63,15 +63,26 @@ def render_index(entries: Iterable[tuple[str, str, str]], title: str = "") -> st
 
 
 def render_log(title: str, entries: Iterable[tuple[str, str]]) -> str:
-    """Render a ``log.md``. ``entries`` holds (ISO date, markdown list item)."""
+    """Render a ``log.md``. ``entries`` holds (ISO date, markdown list item).
+
+    Consecutive entries of the same date share one ``## date`` heading.
+    """
     parts = [f"# {title}\n\n"]
+    previous: str | None = None
     for date, item in entries:
-        parts.append(f"## {date}\n\n* {item}\n\n")
+        if date != previous:
+            if previous is not None:
+                parts.append("\n")
+            parts.append(f"## {date}\n\n")
+            previous = date
+        parts.append(f"* {item}\n")
+    if previous is not None:
+        parts.append("\n")
     return "".join(parts)
 
 
 def append_log_entry(log: str | None, date: str, item: str, title: str = "Wiki Update Log") -> str:
-    """Add one entry at the top of a log, keeping the newest date first."""
+    """Add one entry at the top of a log: the newest entry and the newest date come first."""
     lines = []
     for line in (log or render_log(title, [])).splitlines():
         stripped = line.strip()
@@ -88,11 +99,7 @@ def append_log_entry(log: str | None, date: str, item: str, title: str = "Wiki U
             entries.append((current, line[2:]))
         elif line.startswith("* "):
             entries.append((date, line[2:]))
-    if entries and entries[0][0] == date:
-        first_date, first_item = entries[0]
-        entries = [(first_date, first_item), (date, item), *entries[1:]]
-    else:
-        entries.insert(0, (date, item))
+    entries.insert(0, (date, item))
     return render_log(title, entries)
 
 
