@@ -193,6 +193,8 @@ Entrada:
 }
 ```
 
+Uma mensagem social, como um cumprimento, um agradecimento ou um elogio, recebe uma resposta cordial curta, sem citações e com `grounded` igual a `false` (ADR-0036). Para uma mensagem social, a busca não roda. O contrato da ferramenta não muda.
+
 Saída:
 
 ```json

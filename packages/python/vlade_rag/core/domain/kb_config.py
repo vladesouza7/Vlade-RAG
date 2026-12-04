@@ -76,6 +76,9 @@ class GenerationConfig(_Frozen):
     max_output_tokens: int = Field(default=1024, ge=16)
     prompt: str = "answer_with_citations"
     require_citations: bool = True
+    # A greeting, a thank-you, a compliment or a goodbye gets a short reply from the LLM, without
+    # retrieval and without sources (ADR-0036). False: every message goes through retrieval.
+    social_replies: bool = True
 
 
 class GraphConfig(_Frozen):

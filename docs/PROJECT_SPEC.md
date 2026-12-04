@@ -114,6 +114,7 @@ O framework troca componentes por configuração: provedor de LLM, modelo de emb
 | RF-33 | A API deve oferecer resposta em streaming para o modo `query`. |
 | RF-34 | O sistema deve ter prompts padrão em português do Brasil e em inglês. |
 | RF-35 | Os prompts devem ter versão. A resposta deve informar a versão do prompt usado. |
+| RF-36 | O sistema deve responder com uma ou duas frases cordiais a uma mensagem social: cumprimento, agradecimento, elogio ou despedida. A resposta não deve conter informação. A resposta não tem citações e tem `grounded` igual a `false`. A configuração da base pode desligar este comportamento (ADR-0036). |
 
 ### 5.5. Exclusão e LGPD
 

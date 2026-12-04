@@ -38,6 +38,7 @@ Cada arquivo registra uma decisão. Um ADR aceito não muda. Para mudar uma deci
 | [0032](0032-grafo-de-conhecimento-com-lightrag.md) | Grafo de conhecimento com LightRAG | Aceito | — |
 | [0033](0033-okf-e-llm-wiki.md) | OKF v0.2 e LLM-Wiki | Aceito | — |
 | [0034](0034-parser-leve-pdf-docx.md) | Parser leve de PDF e DOCX sem modelos de layout | Aceito | — |
+| [0036](0036-resposta-a-mensagens-sociais.md) | Resposta a mensagens sociais | Aceito | — |
 
 ## Modelo
 

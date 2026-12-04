@@ -19,6 +19,7 @@ from typing import Protocol
 from vlade_rag.core.application import semconv as sc
 from vlade_rag.core.application.deps import Dependencies
 from vlade_rag.core.application.search import Search
+from vlade_rag.core.application.social import SOCIAL_REPLY_PROMPT, is_social_message
 from vlade_rag.core.domain import (
     Answer,
     Citation,
@@ -26,6 +27,7 @@ from vlade_rag.core.domain import (
     InvalidArgument,
     KnowledgeBase,
     Message,
+    NotFound,
     Query,
     QueryLogEntry,
     Role,
@@ -167,6 +169,9 @@ class PreparedQuery:
     top_k: int
     template: PromptTemplate
     started: float
+    # A greeting, a thank-you, a compliment or a goodbye (ADR-0036). ``template`` is then the
+    # social reply prompt, and the flow skips retrieval and the engine.
+    social: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,6 +288,13 @@ class AnswerQuery:
         lang = language or cfg.language
         query = Query(self.search.validate_text(question), kb.id, parse_filter(filters), lang)
         k = self.search.validate_top_k(top_k or cfg.retrieval.rerank.top_n)
+        if cfg.generation.social_replies and is_social_message(query.text):
+            try:
+                social = await self.deps.prompts.get(SOCIAL_REPLY_PROMPT, lang)
+            except NotFound:  # a prompt registry without the social prompt: normal flow
+                pass
+            else:
+                return PreparedQuery(kb, query, k, social, started, social=True)
         template = await self.deps.prompts.get(cfg.generation.prompt, lang)
         return PreparedQuery(kb, query, k, template, started)
 
@@ -330,6 +342,51 @@ class AnswerQuery:
                 ),
             ),
         ]
+        async for item in self._call_llm(prepared, messages, streaming, fallback=None):
+            yield item
+
+    async def social_reply(
+        self, prepared: PreparedQuery, streaming: bool
+    ) -> AsyncIterator[AnswerDelta | Draft]:
+        """Reply to a social message (ADR-0036): no retrieval, no sources, no citations.
+
+        The answer has ``grounded`` false. An empty model output becomes the fixed reply of the
+        prompt, not an error: the user only greeted, thanked or praised.
+        """
+        template = prepared.template
+        messages = [
+            Message("system", template.system),
+            Message(
+                "user",
+                template.render_user(question=neutralize_source_tags(prepared.query.text)),
+            ),
+        ]
+        generated: Generated | None = None
+        async for item in self._call_llm(
+            prepared, messages, streaming, fallback=template.not_found_answer
+        ):
+            if isinstance(item, Generated):
+                generated = item
+            else:
+                yield item
+        if generated is None:  # pragma: no cover - _call_llm always ends with Generated
+            raise RuntimeError("The social reply ended without a result.")
+        # The reply has no sources: a "[n]" would point to nothing.
+        text = re.sub(r"[ \t]{2,}", " ", _CITATION.sub("", generated.text))
+        text = re.sub(r"[ \t]+([.,;:!?])", r"\1", text).strip()
+        validated = ValidatedAnswer(text or template.not_found_answer, (), False, ())
+        yield Draft([], generated, validated)
+
+    async def _call_llm(
+        self,
+        prepared: PreparedQuery,
+        messages: list[Message],
+        streaming: bool,
+        *,
+        fallback: str | None,
+    ) -> AsyncIterator[AnswerDelta | Generated]:
+        """Call the LLM of the base. An empty output raises, or becomes ``fallback`` if set."""
+        gen_cfg = prepared.kb.config.generation
         params = GenerationParams(
             model=gen_cfg.model,
             temperature=gen_cfg.temperature,
@@ -366,7 +423,11 @@ class AnswerQuery:
             except Exception:
                 self._record_llm_failure("generation")
                 raise
-            if not result.text.strip():
+            if not result.text.strip() and fallback is not None:
+                result = Generated(fallback, result.usage, result.model)
+                if streaming:
+                    yield AnswerDelta(fallback)
+            elif not result.text.strip():
                 # A model with thinking can spend every output token before it answers. The
                 # answer is then empty: report it, do not turn it into "not found" (11.5).
                 self._record_llm_failure("generation")
@@ -442,17 +503,23 @@ class AnswerQuery:
         streaming: bool,
     ) -> AsyncIterator[AnswerEvent]:
         p = await self.prepare(ctx, knowledge_base, question, top_k, filters, language)
-        engine = self.engine(p.kb)
+        if p.social:
+            # No retrieval and no engine: the LangGraph engine would retry an answer that is
+            # not grounded, and a social reply is never grounded (ADR-0036).
+            flow, flow_name = self.social_reply(p, streaming), "social_reply"
+        else:
+            engine = self.engine(p.kb)
+            flow, flow_name = engine.run(self, ctx, p, streaming), engine.name
         streamed: list[str] = []
         draft: Draft | None = None
-        async for item in engine.run(self, ctx, p, streaming):
+        async for item in flow:
             if isinstance(item, Draft):
                 draft = item
             else:
                 streamed.append(item.text)
                 yield item
         if draft is None:  # pragma: no cover - an engine always ends with a Draft
-            raise RuntimeError(f"The query engine '{engine.name}' ended without an answer.")
+            raise RuntimeError(f"The query engine '{flow_name}' ended without an answer.")
         validated = draft.validated
         answer = Answer(
             text=validated.text,
@@ -476,9 +543,14 @@ class AnswerQuery:
             elapsed,
             {"interface": ctx.interface, "operation": "query"},
         )
-        metrics.counter(
-            "vlade_answers_grounded_total", 1, {"grounded": str(answer.grounded).lower()}
-        )
+        if p.social:
+            # Kept out of the grounded counter: a social reply has no sources by design, and
+            # counting it as "not grounded" would lower the grounded rate of the dashboard.
+            metrics.counter("vlade_answers_social_total", 1)
+        else:
+            metrics.counter(
+                "vlade_answers_grounded_total", 1, {"grounded": str(answer.grounded).lower()}
+            )
         await self.deps.audit_log.record_query(
             ctx,
             QueryLogEntry(
