@@ -35,6 +35,10 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 - Conectores de origem (fase 5, tarefa 5.2, ADR-0029): `WebSource`, `GoogleDriveSource` e `SqlSource` implementam `DocumentSource`. O caso de uso `SyncSource` lista os itens e envia cada um à ingestão, sem duplicar documentos. O conector de sites reusa a política segura da ADR-0028. O extra `sql` traz SQLAlchemy e aiosqlite.
 - Adapter Qdrant de `VectorIndex` (fase 5, tarefa 5.1, ADR-0004) no extra `qdrant`. O pgvector continua como padrão e como referência. O backend vem de `VLADE_VECTOR_INDEX__BACKEND`. A suíte de contrato cobre memória, pgvector e Qdrant, e um teste de integração compara o Recall@10 dos dois índices no mesmo espaço.
 
+### Alterado
+
+- O app `examples/chat-streamlit` explica a falha de ingestão de um arquivo. Antes, o app mostrava o erro técnico do job em inglês, por exemplo `failed, ollama is unreachable: ConnectError(...)`. Agora, o app diz em qual etapa o processamento parou, qual é a causa provável e o que o usuário deve fazer. O erro original continua no fim da mensagem, como detalhe técnico. O módulo `vlade_chat/messages.py` traduz os códigos `unavailable`, `invalid_argument`, `rate_limited`, `quota_exceeded`, `forbidden` e `conflict`, e os erros HTTP 401, 402, 429 e 5xx dos provedores.
+
 ## [0.4.0] - 2026-11-23
 
 ### Adicionado

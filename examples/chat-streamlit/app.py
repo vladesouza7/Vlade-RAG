@@ -13,6 +13,7 @@ import streamlit as st
 
 from vlade_chat.client import FILE_KEY, VladeApiError, VladeClient, file_filter
 from vlade_chat.markdown import safe_markdown
+from vlade_chat.messages import job_failure_message
 from vlade_chat.slug import SLUG, slugify
 
 st.set_page_config(page_title="Vlade-RAG Chat", page_icon="💬", layout="wide")
@@ -190,8 +191,7 @@ def send_file(client: VladeClient, base: str, file: Any) -> tuple[bool, str]:
             return False, f"{file.name}: a API respondeu {exc.status} ({exc.code}): {exc.detail}"
     if job["status"] == "succeeded":
         return True, f"{file.name}: pronto."
-    error = (job.get("error") or {}).get("message") or "o job não terminou no tempo de espera."
-    return False, f"{file.name}: {job['status']}, {error}"
+    return False, job_failure_message(file.name, job)
 
 
 def choose_files(docs: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, bool]:
