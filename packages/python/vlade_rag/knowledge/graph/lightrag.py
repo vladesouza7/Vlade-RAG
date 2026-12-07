@@ -81,6 +81,29 @@ def content_sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+# LightRAG names a vector table "<base>_<model_name>_<dimension>d" and refuses a name over the
+# PostgreSQL limit of 63 bytes. A name of exactly 63 bytes also fails: PostgreSQL cuts the primary
+# key "<table>_PK" to 63 bytes, which is the table name again (DuplicateTableError). The longest
+# base is "lightrag_vdb_relation".
+_VECTOR_TABLE_MAX = 62
+_LONGEST_VECTOR_TABLE = "lightrag_vdb_relation"
+
+
+def embedding_model_name(provider: str, model: str, dimension: int) -> str:
+    """LightRAG ``model_name`` of an embedding model: one set of vector tables per model.
+
+    A name that fits the table limit stays as it is, so the tables of a base keep their names.
+    A longer name keeps its start and ends with a hash of the full name, so two models with the
+    same start still get different tables.
+    """
+    name = "".join(c if c.isalnum() else "_" for c in f"{provider}_{model}_{dimension}")
+    limit = _VECTOR_TABLE_MAX - len(_LONGEST_VECTOR_TABLE) - len(f"__{dimension}d")
+    if len(name) <= limit:
+        return name
+    digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
+    return f"{name[: limit - len(digest) - 1]}_{digest}"
+
+
 def _configure_environment(url: str, max_connections: int) -> None:
     parts = urlsplit(url.replace("postgresql+asyncpg://", "postgresql://", 1))
     os.environ.update(
@@ -164,13 +187,11 @@ class LightRAGGraphIndex:
             vectors = await provider.embed_documents(texts)
             return np.array(vectors, dtype=np.float32)
 
-        # model_name gives each embedding model its own vector tables (LightRAG suffix).
-        model = "".join(c if c.isalnum() else "_" for c in f"{cfg.provider}_{cfg.model}")
         return EmbeddingFunc(
             embedding_dim=cfg.dimension,
             max_token_size=8192,
             func=embed,
-            model_name=f"{model}_{cfg.dimension}"[:48],
+            model_name=embedding_model_name(cfg.provider, cfg.model, cfg.dimension),
         )
 
     @staticmethod
