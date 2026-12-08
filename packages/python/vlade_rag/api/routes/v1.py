@@ -26,6 +26,7 @@ from vlade_rag.api.schemas import (
     JobOut,
     KnowledgeBaseCreate,
     KnowledgeBaseOut,
+    MeOut,
     QueryIn,
     ReindexIn,
     ReindexOut,
@@ -217,6 +218,12 @@ async def sync_source(kb: str, source: str, body: SyncIn, ctx: CtxDep, rt: Runti
     return SyncOut(ingested=result.ingested, next_cursor=result.next_cursor)
 
 
+@router.get("/me", response_model=MeOut)
+async def me(ctx: CtxDep) -> MeOut:
+    """Tenant, principal and roles of the credential. A client hides what the roles forbid."""
+    return MeOut.of(ctx)
+
+
 @router.get("/usage", response_model=TenantUsageOut)
 async def get_usage(ctx: CtxDep, rt: RuntimeDep) -> TenantUsageOut:
     return TenantUsageOut.of(await GetUsage(rt.deps).execute(ctx))
@@ -272,7 +279,12 @@ async def graph_reindex(
 ) -> GraphReindexOut:
     """Without ``confirm``: the number of documents. With it: one graph job per document."""
     result = await ReindexGraph(rt.deps).execute(ctx, knowledge_base=kb, confirm=confirm)
-    return GraphReindexOut(executed=result.executed, documents=result.documents, jobs=result.jobs)
+    return GraphReindexOut(
+        executed=result.executed,
+        documents=result.documents,
+        jobs=result.jobs,
+        job_ids=list(result.job_ids),
+    )
 
 
 @router.get("/knowledge-bases/{kb}/wiki/pages", response_model=list[WikiPageOut])

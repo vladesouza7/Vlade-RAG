@@ -368,6 +368,16 @@ def test_validation_errors(api: Api) -> None:
     assert r.status_code == 403
 
 
+def test_me_tells_the_roles_of_the_credential(api: Api) -> None:
+    admin = api.client.get("/v1/me", headers=api.admin).json()
+    reader = api.client.get("/v1/me", headers=api.reader).json()
+    other = api.client.get("/v1/me", headers=api.other).json()
+    assert admin["roles"] == ["admin"] and reader["roles"] == ["reader"]
+    assert admin["tenant_id"] == reader["tenant_id"] != other["tenant_id"]
+    assert admin["principal_id"] != reader["principal_id"]
+    assert api.client.get("/v1/me").status_code == 401
+
+
 def test_usage_and_quota_over_http(api: Api) -> None:
     _load(api)
     usage = api.client.get("/v1/usage", headers=api.reader).json()
@@ -497,11 +507,20 @@ def test_graph_search_over_http(api: Api) -> None:
     assert "Charles Ryrie" in {e["name"] for e in body["entities"]}
     assert body["chunks"][0]["document_title"] == "ryrie.md"
     preview = api.client.post("/v1/knowledge-bases/teologia/graph/reindex", headers=api.admin)
-    assert preview.json() == {"executed": False, "documents": 1, "jobs": 0}
+    assert preview.json() == {"executed": False, "documents": 1, "jobs": 0, "job_ids": []}
     denied = api.client.post(
         "/v1/knowledge-bases/teologia/graph/reindex?confirm=true", headers=api.reader
     )
     assert denied.status_code == 403
+    done = api.client.post(
+        "/v1/knowledge-bases/teologia/graph/reindex?confirm=true", headers=api.admin
+    ).json()
+    assert done["jobs"] == 1 and len(done["job_ids"]) == 1
+    job = api.client.get(f"/v1/jobs/{done['job_ids'][0]}", headers=api.reader).json()
+    assert job["kind"] == "graph_index" and job["status"] == "pending"
+    assert api.drain() == 1
+    job = api.client.get(f"/v1/jobs/{done['job_ids'][0]}", headers=api.reader).json()
+    assert job["status"] == "succeeded"
     hidden = api.client.post(
         "/v1/knowledge-bases/teologia/graph/search", json={"query": "Ryrie"}, headers=api.other
     )

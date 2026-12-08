@@ -212,11 +212,15 @@ async def test_reindex_graph_preview_and_confirm(world: World) -> None:
         world.admin, knowledge_base="teologia", confirm=False
     )
     assert (preview.executed, preview.documents, preview.jobs) == (False, 2, 0)
+    assert preview.job_ids == ()
     done = await ReindexGraph(world.deps).execute(
         world.admin, knowledge_base="teologia", confirm=True
     )
-    assert (done.executed, done.jobs) == (True, 2)
+    assert (done.executed, done.jobs, len(set(done.job_ids))) == (True, 2, 2)
     assert await world.drain_jobs() == 2
+    for job_id in done.job_ids:
+        job = await GetIngestionStatus(world.deps).execute(world.reader, job_id)
+        assert (job.kind, job.status) == (JobKind.GRAPH_INDEX, JobStatus.SUCCEEDED)
 
 
 async def test_graph_is_isolated_between_tenants(world: World) -> None:

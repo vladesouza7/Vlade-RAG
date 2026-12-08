@@ -25,7 +25,9 @@ from vlade_rag.core.domain import (
     DocumentVersion,
     IngestionJob,
     KnowledgeBaseConfig,
+    Role,
     ScoredChunk,
+    TenantContext,
 )
 
 
@@ -339,6 +341,27 @@ class GraphReindexOut(_Model):
     executed: bool
     documents: int
     jobs: int
+    job_ids: list[UUID] = Field(
+        default_factory=list, description="The graph jobs created; empty in a preview."
+    )
+
+
+class MeOut(_Model):
+    """The caller, as the credential tells it. ``admin`` includes ``writer``, which includes
+    ``reader``."""
+
+    tenant_id: UUID
+    principal_id: UUID
+    roles: list[str]
+
+    @classmethod
+    def of(cls, ctx: TenantContext) -> MeOut:
+        order = [Role.READER, Role.WRITER, Role.ADMIN]
+        return cls(
+            tenant_id=ctx.tenant_id,
+            principal_id=ctx.principal_id,
+            roles=[r.value for r in sorted(ctx.roles, key=order.index)],
+        )
 
 
 class WikiPageIn(_Model):
