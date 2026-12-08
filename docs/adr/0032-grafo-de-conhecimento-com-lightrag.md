@@ -2,6 +2,7 @@
 
 - Status: Aceito
 - Data: 2026-11-25
+- Revisão: 2026-12-08 (decisões 10 a 13)
 
 ## Contexto
 
@@ -29,6 +30,10 @@ A prova técnica da tarefa 6.0 (`scripts/spikes/lightrag_spike.py`) rodou com o 
 7. O retriever `graph` entra na fusão RRF com os outros retrievers. O retriever só devolve trechos publicados que passam no filtro de metadados (`published_chunks`).
 8. A rota `POST /v1/knowledge-bases/{kb}/graph/search` e a ferramenta MCP `vlade_search_graph` mostram entidades, relações e trechos. A rota `POST /v1/knowledge-bases/{kb}/graph/reindex` enfileira um job por documento publicado.
 9. O vetor de cada modelo de embeddings fica em tabelas próprias do LightRAG (`model_name` no `EmbeddingFunc`).
+10. A extração escreve no idioma da base. O adapter envia ao LightRAG o idioma (`addon_params.language`). Numa base em português, o adapter também envia a lista de tipos de entidade em português (`addon_params.entity_types_guidance`). Sem esses parâmetros, o LightRAG escreve os nomes, os tipos e as descrições em inglês.
+11. Uma extração nova entra no grafo antes de a extração antiga sair. Cada versão tem uma geração (coluna `generation` da tabela `vlade_graph_versions`). Na geração 0, o id do documento no LightRAG é o id da versão. A partir da geração 1, o id é `<versão>:<geração>`. Um job `graph_index` de uma versão que já está no grafo extrai a geração seguinte, troca o mapa de trechos e só então apaga a geração anterior. Uma versão nova apaga as versões antigas só depois da própria extração. Se o provedor falhar, o grafo continua como estava. Antes de extrair, o adapter apaga o cache de respostas da geração anterior. Assim, o modelo lê os trechos de novo, mesmo quando o prompt não mudou.
+12. A busca do grafo (`SearchGraph`) junta numa só entidade os nomes que só diferem em maiúsculas, acentos, hífens, espaços, pontos ou artigo inicial. Por exemplo, "Barba Azul", "Barba-Azul" e "O Barba-Azul" viram uma entidade. O nome mantido é o nome com mais relações na resposta. A junção muda só a resposta, e o grafo gravado não muda. O LightRAG reconstrói uma entidade a partir do cache depois de uma exclusão, e essa reconstrução desfaria uma junção gravada.
+13. Com `?confirm=true`, a rota `POST /v1/knowledge-bases/{kb}/graph/reindex` devolve os ids dos jobs criados (`job_ids`). O cliente acompanha cada job com `GET /v1/jobs/{id}`.
 
 ## Alternativas avaliadas
 
@@ -44,4 +49,7 @@ A prova técnica da tarefa 6.0 (`scripts/spikes/lightrag_spike.py`) rodou com o 
 - A extração chama o LLM em cada trecho. O projeto LightRAG recomenda um modelo com pelo menos 32B de parâmetros, contexto de 32k e sem modo "thinking". Cada consulta também chama o LLM para extrair palavras-chave. O custo e a latência são maiores que os da busca híbrida.
 - `ainsert_custom_chunks` está marcado como API legada no LightRAG 1.5.8. Um teste de integração (`tests/integration/test_lightrag_graph.py`) fixa o comportamento esperado. Uma versão nova do LightRAG precisa passar nesse teste.
 - As 58 dependências do extra `graph` têm licença permitida pelo ADR-0001.
+- Uma remontagem chama o LLM em todos os trechos de novo, também com o mesmo modelo, porque o adapter apaga o cache da geração anterior. A remontagem tem o custo de uma extração completa.
+- Durante uma remontagem, o grafo tem as duas gerações da versão por pouco tempo. Uma busca nesse intervalo pode mostrar uma entidade das duas gerações.
+- A junção de nomes da decisão 12 pode juntar duas entidades diferentes com o mesmo nome, por exemplo "A Casa" (um livro) e "Casa" (um lugar). A entidade mantida mostra as descrições das duas.
 - A primeira instalação do LightRAG fez o `tenacity` voltar de 9.2.1 para 9.1.4 no lock. A bateria de testes passou com a versão nova do lock.

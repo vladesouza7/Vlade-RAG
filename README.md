@@ -145,7 +145,7 @@ O grafo ajuda em perguntas que comparam autores, conceitos ou eventos espalhados
 
 3. Explore o grafo com `POST /v1/knowledge-bases/{kb}/graph/search` ou com a ferramenta MCP `vlade_search_graph`.
 
-A extração chama o LLM em cada trecho, então o custo é alto. O projeto LightRAG recomenda um modelo grande, sem modo "thinking". Para ligar o grafo numa base que já tem documentos, chame `POST /v1/knowledge-bases/{kb}/graph/reindex?confirm=true`.
+A extração chama o LLM em cada trecho, então o custo é alto. O projeto LightRAG recomenda um modelo grande, sem modo "thinking". Para ligar o grafo numa base que já tem documentos, chame `POST /v1/knowledge-bases/{kb}/graph/reindex?confirm=true`. A resposta tem os ids dos jobs (`job_ids`). Acompanhe cada job com `GET /v1/jobs/{id}`.
 
 ### Wiki com OKF v0.2
 

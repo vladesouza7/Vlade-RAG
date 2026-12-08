@@ -1167,12 +1167,13 @@ Prefixo `/v1`. O cabeçalho `Authorization: Bearer <credencial>` autentica. A cr
 | `DELETE` | `/v1/knowledge-bases/{kb}/documents/{id}` | `DeleteDocument`. Sem `?confirm=true`, devolve a prévia |
 | `POST` | `/v1/knowledge-bases/{kb}/search` | `Search` |
 | `POST` | `/v1/knowledge-bases/{kb}/graph/search` | `SearchGraph`. Entidades, relações e trechos do grafo (fase 6) |
-| `POST` | `/v1/knowledge-bases/{kb}/graph/reindex` | `ReindexGraph`. Sem `?confirm=true`, devolve a contagem de documentos |
+| `POST` | `/v1/knowledge-bases/{kb}/graph/reindex` | `ReindexGraph`. Sem `?confirm=true`, devolve a contagem de documentos. Com `?confirm=true`, devolve também os ids dos jobs (`job_ids`) |
 | `POST` | `/v1/knowledge-bases/{kb}/query` | `AnswerQuery`. Com `"stream": true`, devolve Server-Sent Events |
 | `POST` | `/v1/knowledge-bases/{kb}/reindex` | `ReindexKnowledgeBase` |
 | `POST` | `/v1/knowledge-bases/{kb}/sources/{source}/sync` | `SyncSource` |
 | `POST` | `/v1/evaluations` | `RunEvaluation` |
 | `GET` | `/v1/jobs/{id}` | `GetIngestionStatus` |
+| `GET` | `/v1/me` | Sem caso de uso. Devolve o tenant, o principal e os papéis da credencial (`admin` inclui `writer`, e `writer` inclui `reader`). Um cliente usa a rota para esconder as ações que os papéis não permitem |
 | `GET` | `/v1/usage` | `GetUsage` |
 | `GET` | `/v1/audit-events` | `ListAuditEvents`. Parâmetros `action`, `outcome` e `limit` (1 a 1000) |
 | `GET` | `/health/live` | Processo vivo |
