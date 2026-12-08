@@ -10,6 +10,10 @@ Design:
   to the Vlade-RAG chunk id, so graph results fuse with the other retrievers.
 - The extraction LLM and the embeddings are the providers of the runtime (OpenRouter, OpenCode,
   any OpenAI-compatible API). Nothing runs a local model.
+- LightRAG writes entity names, types, descriptions and keywords in the language of the base
+  (``addon_params``). Without it, LightRAG writes them in English.
+- A graph job for a version that is already in the graph extracts it again (reindex): the adapter
+  deletes the version and its extraction cache first, because LightRAG skips a known document.
 
 LightRAG reads its PostgreSQL connection from process environment variables (``POSTGRES_*``).
 The adapter sets them from ``VLADE_GRAPH__DATABASE_URL`` once, when it starts.
@@ -102,6 +106,34 @@ def embedding_model_name(provider: str, model: str, dimension: int) -> str:
         return name
     digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
     return f"{name[: limit - len(digest) - 1]}_{digest}"
+
+
+# Output language of LightRAG for each language of a base. LightRAG defaults to English.
+_LANGUAGES = {"pt": "Brazilian Portuguese", "en": "English"}
+
+# The LightRAG default entity types, in Portuguese, so the types follow the language of the base.
+_ENTITY_TYPES_PT = """\
+Classifique cada entidade com um dos tipos abaixo. Se nenhum servir, use `Outro`.
+
+- Pessoa: indivíduos humanos, reais ou fictícios
+- Criatura: seres vivos não humanos (animais, seres míticos etc.)
+- Organização: empresas, instituições, órgãos de governo, grupos
+- Local: lugares geográficos (cidades, países, edifícios, regiões)
+- Evento: acontecimentos, incidentes, cerimônias, reuniões
+- Conceito: ideias abstratas, teorias, princípios, crenças
+- Método: procedimentos, técnicas, algoritmos, fluxos de trabalho
+- Conteúdo: obras criativas ou informativas (livros, artigos, filmes, relatórios)
+- Dado: informação quantitativa ou estruturada (estatísticas, conjuntos de dados, medidas)
+- Artefato: objetos físicos ou digitais feitos por pessoas (ferramentas, software, aparelhos)
+- ObjetoNatural: objetos naturais sem vida (minerais, corpos celestes, compostos químicos)"""
+
+
+def addon_params_of(kb: KnowledgeBase) -> dict[str, str]:
+    """LightRAG ``addon_params`` of a base: the output language and the entity types."""
+    params = {"language": _LANGUAGES.get(kb.language, kb.language)}
+    if kb.language == "pt":
+        params["entity_types_guidance"] = _ENTITY_TYPES_PT
+    return params
 
 
 def _configure_environment(url: str, max_connections: int) -> None:
@@ -197,7 +229,10 @@ class LightRAGGraphIndex:
     @staticmethod
     def _fingerprint(kb: KnowledgeBase) -> str:
         g, e = kb.config.graph, kb.config.embeddings
-        return f"{g.provider}|{g.model}|{g.max_output_tokens}|{e.provider}|{e.model}|{e.dimension}"
+        return (
+            f"{g.provider}|{g.model}|{g.max_output_tokens}|{e.provider}|{e.model}|{e.dimension}"
+            f"|{kb.language}"
+        )
 
     async def _rag(self, ctx: TenantContext, kb: KnowledgeBase) -> LightRAG:
         key = (workspace_of(ctx, kb), self._fingerprint(kb))
@@ -218,6 +253,7 @@ class LightRAGGraphIndex:
                 llm_model_func=self._llm_func(kb),
                 llm_model_max_async=self.settings.llm_max_async,
                 embedding_func=self._embedding_func(kb),
+                addon_params=addon_params_of(kb),
             )
             await rag.initialize_storages()
             self._instances[key] = rag
@@ -249,18 +285,21 @@ class LightRAGGraphIndex:
         rag = await self._rag(ctx, kb)
         pool = await self._db()
         async with pool.acquire() as conn:
-            older = [
+            indexed = [
                 r["version_id"]
                 for r in await conn.fetch(
                     "SELECT version_id FROM vlade_graph_versions "
-                    "WHERE workspace = $1 AND document_id = $2 AND version_id <> $3",
+                    "WHERE workspace = $1 AND document_id = $2",
                     workspace,
                     document_id,
-                    version_id,
                 )
             ]
-        for old in older:
-            await self._delete_version(rag, pool, workspace, old)
+        # Older versions leave the graph. The same version is a reindex: LightRAG skips a known
+        # document, so it is deleted with its extraction cache and the model extracts it again.
+        for old in indexed:
+            await self._delete_version(
+                rag, pool, workspace, old, delete_llm_cache=old == version_id
+            )
         texts = [c.text for c in chunks if c.text.strip()]
         if not texts:
             return 0
@@ -286,9 +325,15 @@ class LightRAGGraphIndex:
         return len(texts)
 
     async def _delete_version(
-        self, rag: LightRAG, pool: asyncpg.Pool, workspace: str, version_id: UUID
+        self,
+        rag: LightRAG,
+        pool: asyncpg.Pool,
+        workspace: str,
+        version_id: UUID,
+        *,
+        delete_llm_cache: bool = False,
     ) -> None:
-        await rag.adelete_by_doc_id(str(version_id))
+        await rag.adelete_by_doc_id(str(version_id), delete_llm_cache=delete_llm_cache)
         async with pool.acquire() as conn, conn.transaction():
             await conn.execute(
                 "DELETE FROM vlade_graph_chunks WHERE workspace = $1 AND version_id = $2",

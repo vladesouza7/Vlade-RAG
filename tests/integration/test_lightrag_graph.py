@@ -57,17 +57,28 @@ def _names(text: str) -> list[str]:
 
 
 class FakeGraphLLM:
+    """Writes the entity descriptions in the output language the extraction prompt asks for."""
+
     name = "fake-graph"
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def extractions(self) -> list[str]:
+        return [p for p in self.prompts if "---Input Text---" in p]
 
     async def generate(self, messages: Sequence[Message], params: GenerationParams) -> Generation:
         prompt = "\n".join(m.content for m in messages)
+        self.prompts.append(prompt)
         if "User Query:" in prompt:
             query = prompt.split("User Query:")[-1].split("\n")[0]
             names = _names(query)
             text = json.dumps({"high_level_keywords": names, "low_level_keywords": names})
         elif "---Input Text---" in prompt:
             names = _names(prompt.split("---Input Text---")[-1])
-            lines = [f"entity{TUPLE}{n}{TUPLE}concept{TUPLE}{n} aparece no texto." for n in names]
+            portuguese = "Brazilian Portuguese" in prompt
+            said = "aparece no texto." if portuguese else "appears in the text."
+            lines = [f"entity{TUPLE}{n}{TUPLE}concept{TUPLE}{n} {said}" for n in names]
             lines += [
                 f"relation{TUPLE}{a}{TUPLE}{b}{TUPLE}relacionado{TUPLE}{a} se liga a {b}."
                 for a, b in pairwise(names)
@@ -115,8 +126,14 @@ def graph_url() -> Iterator[str]:
 
 
 @pytest.fixture
-async def graph(graph_url: str, tmp_path: Path) -> AsyncIterator[LightRAGGraphIndex]:
-    llm = FakeGraphLLM()
+def llm() -> FakeGraphLLM:
+    return FakeGraphLLM()
+
+
+@pytest.fixture
+async def graph(
+    graph_url: str, tmp_path: Path, llm: FakeGraphLLM
+) -> AsyncIterator[LightRAGGraphIndex]:
     embedder = HashingEmbeddingProvider(dimension=64)
     index = LightRAGGraphIndex(
         GraphSettings(database_url=graph_url, working_dir=str(tmp_path)),  # type: ignore[arg-type]
@@ -132,14 +149,15 @@ def _ctx() -> TenantContext:
     return TenantContext(tenant, tenant, frozenset({Role.ADMIN}), "library")
 
 
-def _kb(ctx: TenantContext) -> KnowledgeBase:
+def _kb(ctx: TenantContext, language: str = "pt", kb_id: UUID | None = None) -> KnowledgeBase:
     config = KnowledgeBaseConfig.model_validate(
         {
             "embeddings": {"provider": "hashing", "model": "hashing-v1", "dimension": 64},
             "graph": {"enabled": True, "provider": "fake", "model": "fake"},
+            "language": language,
         }
     )
-    return KnowledgeBase(uuid7(), ctx.tenant_id, "teologia", "Teologia", config, uuid7())
+    return KnowledgeBase(kb_id or uuid7(), ctx.tenant_id, "teologia", "Teologia", config, uuid7())
 
 
 def _chunks(
@@ -189,6 +207,44 @@ async def test_index_search_replace_and_delete(graph: LightRAGGraphIndex) -> Non
     assert await graph.delete_document(ctx, kb, doc) == 1
     empty = await graph.search(ctx, kb, "Millard Erickson", mode="hybrid", top_k=10)
     assert empty.entities == () and empty.chunk_hits == ()
+
+
+async def test_extraction_uses_the_language_of_the_base(
+    graph: LightRAGGraphIndex, llm: FakeGraphLLM
+) -> None:
+    ctx = _ctx()
+    kb = _kb(ctx)
+    doc, v1 = uuid7(), uuid7()
+    await graph.index_document(ctx, kb, doc, v1, _chunks(kb, doc, v1, [GRUDEM]))
+    assert llm.extractions()
+    assert all("Brazilian Portuguese" in p and "- Pessoa:" in p for p in llm.extractions())
+
+    result = await graph.search(ctx, kb, "Wayne Grudem", mode="local", top_k=10)
+    assert any("aparece no texto" in e.description for e in result.entities)
+
+
+async def test_reindex_of_the_same_version_extracts_it_again(
+    graph: LightRAGGraphIndex, llm: FakeGraphLLM
+) -> None:
+    ctx = _ctx()
+    english = _kb(ctx, language="en")
+    doc, v1 = uuid7(), uuid7()
+    chunks = _chunks(english, doc, v1, [GRUDEM])
+    await graph.index_document(ctx, english, doc, v1, chunks)
+    before = await graph.search(ctx, english, "Wayne Grudem", mode="local", top_k=10)
+    assert any("appears in the text" in e.description for e in before.entities)
+
+    # The same version again, as a reindex does: LightRAG must not skip it.
+    portuguese = _kb(ctx, language="pt", kb_id=english.id)
+    calls = len(llm.extractions())
+    assert await graph.index_document(ctx, portuguese, doc, v1, chunks) == 1
+    assert len(llm.extractions()) > calls
+
+    after = await graph.search(ctx, portuguese, "Wayne Grudem", mode="local", top_k=10)
+    descriptions = " ".join(e.description for e in after.entities)
+    assert "aparece no texto" in descriptions
+    assert "appears in the text" not in descriptions
+    assert {h.chunk_id for h in after.chunk_hits} <= {c.id for c in chunks}
 
 
 async def test_workspaces_are_isolated(graph: LightRAGGraphIndex) -> None:
