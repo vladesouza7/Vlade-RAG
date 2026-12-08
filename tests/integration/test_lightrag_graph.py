@@ -33,6 +33,7 @@ from vlade_rag.core.domain import (
     KnowledgeBase,
     KnowledgeBaseConfig,
     Message,
+    ProviderUnavailable,
     Role,
     TenantContext,
     uuid7,
@@ -57,12 +58,18 @@ def _names(text: str) -> list[str]:
 
 
 class FakeGraphLLM:
-    """Writes the entity descriptions in the output language the extraction prompt asks for."""
+    """Writes the entity descriptions in the output language the extraction prompt asks for.
+
+    ``tag`` ends each description, as a different extraction model would write a different text
+    for the same prompt. ``fail_extraction`` makes the extraction fail like a provider outage.
+    """
 
     name = "fake-graph"
 
     def __init__(self) -> None:
         self.prompts: list[str] = []
+        self.tag = ""
+        self.fail_extraction = False
 
     def extractions(self) -> list[str]:
         return [p for p in self.prompts if "---Input Text---" in p]
@@ -75,9 +82,12 @@ class FakeGraphLLM:
             names = _names(query)
             text = json.dumps({"high_level_keywords": names, "low_level_keywords": names})
         elif "---Input Text---" in prompt:
+            if self.fail_extraction:
+                raise ProviderUnavailable("The fake extraction model is down.")
             names = _names(prompt.split("---Input Text---")[-1])
             portuguese = "Brazilian Portuguese" in prompt
             said = "aparece no texto." if portuguese else "appears in the text."
+            said += self.tag
             lines = [f"entity{TUPLE}{n}{TUPLE}concept{TUPLE}{n} {said}" for n in names]
             lines += [
                 f"relation{TUPLE}{a}{TUPLE}{b}{TUPLE}relacionado{TUPLE}{a} se liga a {b}."
@@ -245,6 +255,74 @@ async def test_reindex_of_the_same_version_extracts_it_again(
     assert "aparece no texto" in descriptions
     assert "appears in the text" not in descriptions
     assert {h.chunk_id for h in after.chunk_hits} <= {c.id for c in chunks}
+
+
+async def _descriptions(graph: LightRAGGraphIndex, ctx: TenantContext, kb: KnowledgeBase) -> str:
+    result = await graph.search(ctx, kb, "Wayne Grudem", mode="local", top_k=10)
+    return " ".join(e.description for e in result.entities)
+
+
+async def test_reindex_with_the_same_prompt_asks_the_model_again(
+    graph: LightRAGGraphIndex, llm: FakeGraphLLM
+) -> None:
+    # A new extraction model reads the same prompt: the cached extraction must not come back.
+    ctx = _ctx()
+    kb = _kb(ctx)
+    doc, v1 = uuid7(), uuid7()
+    chunks = _chunks(kb, doc, v1, [GRUDEM])
+    await graph.index_document(ctx, kb, doc, v1, chunks)
+    llm.tag = " [novo modelo]"
+    await graph.index_document(ctx, kb, doc, v1, chunks)
+    assert "[novo modelo]" in await _descriptions(graph, ctx, kb)
+
+    llm.tag = " [terceiro]"
+    await graph.index_document(ctx, kb, doc, v1, chunks)  # generation 2 replaces generation 1
+    text = await _descriptions(graph, ctx, kb)
+    assert "[terceiro]" in text and "[novo modelo]" not in text
+
+
+async def test_failed_reindex_keeps_the_graph(graph: LightRAGGraphIndex, llm: FakeGraphLLM) -> None:
+    ctx = _ctx()
+    english = _kb(ctx, language="en")
+    doc, v1 = uuid7(), uuid7()
+    chunks = _chunks(english, doc, v1, [GRUDEM])
+    await graph.index_document(ctx, english, doc, v1, chunks)
+
+    portuguese = _kb(ctx, language="pt", kb_id=english.id)
+    llm.fail_extraction = True
+    with pytest.raises(ProviderUnavailable):
+        await graph.index_document(ctx, portuguese, doc, v1, chunks)
+    assert "appears in the text" in await _descriptions(graph, ctx, portuguese)
+
+    # The job retries once the provider is back: the reindex completes.
+    llm.fail_extraction = False
+    assert await graph.index_document(ctx, portuguese, doc, v1, chunks) == 1
+    text = await _descriptions(graph, ctx, portuguese)
+    assert "aparece no texto" in text and "appears in the text" not in text
+
+
+async def test_failed_new_version_keeps_the_old_version(
+    graph: LightRAGGraphIndex, llm: FakeGraphLLM
+) -> None:
+    ctx = _ctx()
+    kb = _kb(ctx)
+    doc, v1, v2 = uuid7(), uuid7(), uuid7()
+    old = _chunks(kb, doc, v1, [GRUDEM])
+    await graph.index_document(ctx, kb, doc, v1, old)
+
+    llm.fail_extraction = True
+    with pytest.raises(ProviderUnavailable):
+        await graph.index_document(ctx, kb, doc, v2, _chunks(kb, doc, v2, [RYRIE]))
+    kept = await graph.search(ctx, kb, "Wayne Grudem", mode="local", top_k=10)
+    assert {h.chunk_id for h in kept.chunk_hits} <= {c.id for c in old}
+    assert kept.entities
+
+    llm.fail_extraction = False
+    new = _chunks(kb, doc, v2, [RYRIE])
+    await graph.index_document(ctx, kb, doc, v2, new)
+    after = await graph.search(ctx, kb, "Charles Ryrie", mode="local", top_k=10)
+    assert {h.chunk_id for h in after.chunk_hits} <= {c.id for c in new}
+    assert await graph.delete_document(ctx, kb, doc) == 1
 
 
 async def test_workspaces_are_isolated(graph: LightRAGGraphIndex) -> None:

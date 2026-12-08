@@ -6,14 +6,18 @@ Design:
 - Storage in a PostgreSQL database separate from the main one: ``PGKVStorage``,
   ``PGVectorStorage``, ``PGTableGraphStorage`` (no Apache AGE) and ``PGDocStatusStorage``.
 - The chunks are the Vlade-RAG chunks (``ainsert_custom_chunks``), with the version id as the
-  LightRAG document id. The table ``vlade_graph_chunks`` maps the SHA-256 of a chunk text back
-  to the Vlade-RAG chunk id, so graph results fuse with the other retrievers.
+  LightRAG document id (``lightrag_doc_id``). The table ``vlade_graph_chunks`` maps the SHA-256
+  of a chunk text back to the Vlade-RAG chunk id, so graph results fuse with the other retrievers.
 - The extraction LLM and the embeddings are the providers of the runtime (OpenRouter, OpenCode,
   any OpenAI-compatible API). Nothing runs a local model.
 - LightRAG writes entity names, types, descriptions and keywords in the language of the base
   (``addon_params``). Without it, LightRAG writes them in English.
-- A graph job for a version that is already in the graph extracts it again (reindex): the adapter
-  deletes the version and its extraction cache first, because LightRAG skips a known document.
+- A new extraction goes in before the old one leaves, so a failed extraction (provider down,
+  wrong model) keeps the graph as it was. A new version replaces the older versions only after
+  its own extraction. A graph job for a version already in the graph extracts it again (reindex)
+  under the next *generation*, a new LightRAG document id, because LightRAG skips a known
+  document. The extraction cache of the old generation is dropped first, so the model reads the
+  chunks again even when the prompt did not change (a new extraction model).
 
 LightRAG reads its PostgreSQL connection from process environment variables (``POSTGRES_*``).
 The adapter sets them from ``VLADE_GRAPH__DATABASE_URL`` once, when it starts.
@@ -64,6 +68,7 @@ CREATE TABLE IF NOT EXISTS vlade_graph_versions (
   version_id  uuid NOT NULL,
   PRIMARY KEY (workspace, document_id, version_id)
 );
+ALTER TABLE vlade_graph_versions ADD COLUMN IF NOT EXISTS generation integer NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS vlade_graph_chunks (
   workspace      text NOT NULL,
   chunk_id       uuid NOT NULL,
@@ -83,6 +88,11 @@ def workspace_of(ctx: TenantContext, kb: KnowledgeBase) -> str:
 
 def content_sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def lightrag_doc_id(version_id: UUID, generation: int) -> str:
+    """LightRAG document id of a version. Generation 0 keeps the plain version id."""
+    return str(version_id) if generation == 0 else f"{version_id}:{generation}"
 
 
 # LightRAG names a vector table "<base>_<model_name>_<dimension>d" and refuses a name over the
@@ -285,55 +295,75 @@ class LightRAGGraphIndex:
         rag = await self._rag(ctx, kb)
         pool = await self._db()
         async with pool.acquire() as conn:
-            indexed = [
-                r["version_id"]
-                for r in await conn.fetch(
-                    "SELECT version_id FROM vlade_graph_versions "
-                    "WHERE workspace = $1 AND document_id = $2",
-                    workspace,
-                    document_id,
-                )
-            ]
-        # Older versions leave the graph. The same version is a reindex: LightRAG skips a known
-        # document, so it is deleted with its extraction cache and the model extracts it again.
-        for old in indexed:
-            await self._delete_version(
-                rag, pool, workspace, old, delete_llm_cache=old == version_id
-            )
-        texts = [c.text for c in chunks if c.text.strip()]
-        if not texts:
-            return 0
-        try:
-            await rag.ainsert_custom_chunks("\n\n".join(texts), texts, doc_id=str(version_id))
-        except ProviderUnavailable:
-            raise
-        except Exception as exc:  # LightRAG wraps provider errors in its own exceptions
-            raise ProviderUnavailable(f"LightRAG could not index the document: {exc}") from exc
-        async with pool.acquire() as conn, conn.transaction():
-            await conn.execute(
-                "INSERT INTO vlade_graph_versions (workspace, document_id, version_id) "
-                "VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+            rows = await conn.fetch(
+                "SELECT version_id, generation FROM vlade_graph_versions "
+                "WHERE workspace = $1 AND document_id = $2",
                 workspace,
                 document_id,
-                version_id,
             )
-            await conn.executemany(
-                "INSERT INTO vlade_graph_chunks (workspace, chunk_id, version_id, content_sha256) "
-                "VALUES ($1, $2, $3, $4) ON CONFLICT (workspace, chunk_id) DO NOTHING",
-                [(workspace, c.id, version_id, content_sha256(c.text)) for c in chunks],
-            )
+        older = [(r["version_id"], r["generation"]) for r in rows if r["version_id"] != version_id]
+        current = next((r["generation"] for r in rows if r["version_id"] == version_id), None)
+        texts = [c.text for c in chunks if c.text.strip()]
+        if texts:
+            # A retry after a failure reuses the same generation, so LightRAG resumes its journal.
+            generation = 0 if current is None else current + 1
+            if current is not None:
+                await self._forget_extraction(rag, lightrag_doc_id(version_id, current))
+            try:
+                await rag.ainsert_custom_chunks(
+                    "\n\n".join(texts), texts, doc_id=lightrag_doc_id(version_id, generation)
+                )
+            except ProviderUnavailable:
+                raise
+            except Exception as exc:  # LightRAG wraps provider errors in its own exceptions
+                raise ProviderUnavailable(f"LightRAG could not index the document: {exc}") from exc
+            async with pool.acquire() as conn, conn.transaction():
+                await conn.execute(
+                    "INSERT INTO vlade_graph_versions "
+                    "(workspace, document_id, version_id, generation) VALUES ($1, $2, $3, $4) "
+                    "ON CONFLICT (workspace, document_id, version_id) "
+                    "DO UPDATE SET generation = EXCLUDED.generation",
+                    workspace,
+                    document_id,
+                    version_id,
+                    generation,
+                )
+                await conn.executemany(
+                    "INSERT INTO vlade_graph_chunks "
+                    "(workspace, chunk_id, version_id, content_sha256) VALUES ($1, $2, $3, $4) "
+                    "ON CONFLICT (workspace, chunk_id) DO NOTHING",
+                    [(workspace, c.id, version_id, content_sha256(c.text)) for c in chunks],
+                )
+            if current is not None:
+                # The new generation is in: the old one leaves. Its cache entries now belong to
+                # the new chunks when the prompt is the same, so they stay.
+                await rag.adelete_by_doc_id(lightrag_doc_id(version_id, current))
+        for old, old_generation in older:
+            await self._delete_version(rag, pool, workspace, old, old_generation)
         return len(texts)
 
+    @staticmethod
+    async def _forget_extraction(rag: LightRAG, doc_id: str) -> None:
+        """Drop the extraction cache of a LightRAG document, so the model reads its chunks again."""
+        if rag.llm_response_cache is None:
+            return
+        status = await rag.doc_status.get_by_id(doc_id)
+        chunk_ids = list((status or {}).get("chunks_list") or [])
+        if not chunk_ids:
+            return
+        keys = {
+            key
+            for chunk in await rag.text_chunks.get_by_ids(chunk_ids)
+            if isinstance(chunk, dict)
+            for key in chunk.get("llm_cache_list") or []
+        }
+        if keys:
+            await rag.llm_response_cache.delete(sorted(keys))
+
     async def _delete_version(
-        self,
-        rag: LightRAG,
-        pool: asyncpg.Pool,
-        workspace: str,
-        version_id: UUID,
-        *,
-        delete_llm_cache: bool = False,
+        self, rag: LightRAG, pool: asyncpg.Pool, workspace: str, version_id: UUID, generation: int
     ) -> None:
-        await rag.adelete_by_doc_id(str(version_id), delete_llm_cache=delete_llm_cache)
+        await rag.adelete_by_doc_id(lightrag_doc_id(version_id, generation))
         async with pool.acquire() as conn, conn.transaction():
             await conn.execute(
                 "DELETE FROM vlade_graph_chunks WHERE workspace = $1 AND version_id = $2",
@@ -352,21 +382,18 @@ class LightRAGGraphIndex:
         workspace = workspace_of(ctx, kb)
         pool = await self._db()
         async with pool.acquire() as conn:
-            versions = [
-                r["version_id"]
-                for r in await conn.fetch(
-                    "SELECT version_id FROM vlade_graph_versions "
-                    "WHERE workspace = $1 AND document_id = $2",
-                    workspace,
-                    document_id,
-                )
-            ]
-        if not versions:
+            rows = await conn.fetch(
+                "SELECT version_id, generation FROM vlade_graph_versions "
+                "WHERE workspace = $1 AND document_id = $2",
+                workspace,
+                document_id,
+            )
+        if not rows:
             return 0
         rag = await self._rag(ctx, kb)
-        for version_id in versions:
-            await self._delete_version(rag, pool, workspace, version_id)
-        return len(versions)
+        for row in rows:
+            await self._delete_version(rag, pool, workspace, row["version_id"], row["generation"])
+        return len(rows)
 
     async def search(
         self, ctx: TenantContext, kb: KnowledgeBase, text: str, *, mode: str, top_k: int
