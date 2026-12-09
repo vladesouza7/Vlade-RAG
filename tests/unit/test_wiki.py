@@ -195,3 +195,32 @@ def test_tenant_isolation() -> None:
         assert await store.get(other, "biblia", "privado.md") is None
 
     asyncio.run(_run())
+
+
+@pytest.mark.parametrize("language", ["pt", "en"])
+def test_wiki_prompt_leaves_the_source_list_to_the_system(language: str) -> None:
+    """The server appends the footnotes. A source list from the model would repeat them."""
+    from vlade_rag.generation.prompts import BuiltinPromptRegistry
+
+    template = asyncio.run(BuiltinPromptRegistry().get("wiki_synthesis", language))
+    assert template.version == "2"
+    rule = next(line for line in template.system.splitlines() if line.startswith("2."))
+    if language == "pt":
+        assert "Não escreva lista de fontes" in rule
+        assert template.system.startswith("Você mantém uma página de wiki")
+    else:
+        assert "Do not write a source list" in rule
+
+
+def test_footnote_tells_the_page_of_the_chunk() -> None:
+    """The chunks of one PDF must not give the same footnote many times."""
+    from vlade_rag.core.application.wiki import _note
+    from vlade_rag.core.domain import WikiSource
+
+    source = WikiSource(resource="vlade://kb/x/documents/1#chunk/2", id="1", title="barbaazul.pdf")
+    with_page = cast(Any, SimpleNamespace(chunk=SimpleNamespace(page=3)))
+    without_page = cast(Any, SimpleNamespace(chunk=SimpleNamespace(page=None)))
+    assert _note(source, with_page) == "barbaazul.pdf, p. 3"
+    assert _note(source, without_page) == "barbaazul.pdf"
+    untitled = WikiSource(resource="vlade://kb/x/documents/1#chunk/2", id="1")
+    assert _note(untitled, with_page) == "vlade://kb/x/documents/1#chunk/2, p. 3"

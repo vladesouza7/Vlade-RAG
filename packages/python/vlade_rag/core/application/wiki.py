@@ -75,6 +75,15 @@ def _source_of(chunk: ScoredChunk, number: int, slug: str) -> WikiSource:
     )
 
 
+def _note(source: WikiSource, chunk: ScoredChunk) -> str:
+    """Footnote text: the document title and the page of the chunk, when the page is known.
+
+    Without the page, the chunks of one document give the same footnote many times.
+    """
+    label = source.title or source.resource
+    return label if chunk.chunk.page is None else f"{label}, p. {chunk.chunk.page}"
+
+
 def _format_sources(results: list[ScoredChunk], kb_slug: str) -> tuple[str, tuple[WikiSource, ...]]:
     sources = tuple(_source_of(item, i, kb_slug) for i, item in enumerate(results, 1))
     return format_sources(results), sources
@@ -275,7 +284,8 @@ class SynthesizeWikiPage:
                 "Try again or use another generation model."
             )
         footnotes = "\n".join(
-            f"[^{source.id}]: {source.title or source.resource}" for source in sources
+            f"[^{source.id}]: {_note(source, item)}"
+            for source, item in zip(sources, scored, strict=True)
         )
         page = WikiPage(
             path=path or f"{_slug(subject)}.md",
