@@ -28,3 +28,6 @@ target/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Deploy local (Podman rootless)
+deploy/compose/docker-compose.resolved.yml
