@@ -1,0 +1,15 @@
+[Unit]
+Description=DocMind (podman-compose) - interface de consulta sobre o Vlade-RAG
+After=network-online.target vrag.service
+Wants=network-online.target vrag.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/srv/docmind
+ExecStart=/usr/bin/podman-compose -p docmind --env-file /srv/docmind/.env -f /srv/docmind/compose.yaml -f /srv/docmind/compose.override.yaml up -d --force-recreate
+ExecStop=/usr/bin/podman-compose -p docmind -f /srv/docmind/compose.yaml -f /srv/docmind/compose.override.yaml stop
+TimeoutStartSec=600
+
+[Install]
+WantedBy=default.target
