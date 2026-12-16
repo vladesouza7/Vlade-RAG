@@ -1,0 +1,14 @@
+[Unit]
+Description=graph-lite-api (grafo de conhecimento sem numpy, para o DocMind)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/dietpi/graph-lite-api
+Environment=PORT=8091
+ExecStart=/home/dietpi/graph-lite-api/.venv/bin/python /home/dietpi/graph-lite-api/app.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
