@@ -1,0 +1,18 @@
+[Unit]
+Description=Vlade-RAG (podman-compose, perfil dev) - PostgreSQL/pgvector, Valkey e API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/srv/vlade-rag
+# start.sh resolve o .env no compose e sobe na ordem certa (o podman-compose 1.3
+# nao interpola ${VAR:-default} dentro das ancoras YAML, e o servico migrate pode
+# iniciar antes do DNS interno ficar pronto).
+ExecStart=/bin/sh /srv/vlade-rag/start.sh
+ExecStop=/usr/bin/podman-compose -p vlade-rag -f /srv/vlade-rag/deploy/compose/docker-compose.resolved.yml --profile dev stop
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target
