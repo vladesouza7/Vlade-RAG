@@ -50,6 +50,7 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 ### Alterado
 
 - O app `examples/chat-streamlit` explica a falha de ingestão de um arquivo. Antes, o app mostrava o erro técnico do job em inglês, por exemplo `failed, ollama is unreachable: ConnectError(...)`. Agora, o app diz em qual etapa o processamento parou, qual é a causa provável e o que o usuário deve fazer. O erro original continua no fim da mensagem, como detalhe técnico. O módulo `vlade_chat/messages.py` traduz os códigos `unavailable`, `invalid_argument`, `rate_limited`, `quota_exceeded`, `forbidden` e `conflict`, e os erros HTTP 401, 402, 429 e 5xx dos provedores.
+- Publicação no PyPI suspensa (fase 5, tarefa 5.9, ADR-0035). O projeto não publica pacotes no PyPI nesta versão. As distribuições continuam disponíveis nos artefatos da CI e no repositório. O segundo critério de aceite da fase 5 e a meta RNF-09 ficam suspensos.
 
 ## [0.4.0] - 2026-11-23
 

@@ -23,7 +23,7 @@ Cada arquivo registra uma decisão. Um ADR aceito não muda. Para mudar uma deci
 | [0017](0017-minio-deixa-de-ser-o-servico-s3-de-exemplo.md) | O MinIO deixa de ser o serviço S3 de exemplo (substitui o item 3 do ADR-0006) | Aceito. Itens 3 e 4 completados pelo ADR-0021 | — |
 | [0018](0018-reranker-por-api-primeiro.md) | Reranker por API primeiro, reranker local como extra opcional (complementa o item 2 do ADR-0008) | Aceito | — |
 | [0019](0019-transformadores-de-consulta-e-retriever-fuzzy.md) | Transformadores de consulta e retriever fuzzy (complementa o item 3 do ADR-0005 e o ADR-0018) | Aceito | — |
-| [0020](0020-metas-de-latencia-e-de-vazao.md) | Metas de latência e de vazão depois do benchmark da fase 3 | Proposto | — |
+| [0020](0020-metas-de-latencia-e-de-vazao.md) | Metas de latência e de vazão depois do benchmark da fase 3 | Aceito | — |
 | [0021](0021-rustfs-servico-s3-de-exemplo.md) | RustFS é o serviço S3 de exemplo (completa os itens 3 e 4 do ADR-0017) | Aceito | D2 |
 | [0022](0022-retriever-bm25-com-pg-search.md) | Retriever bm25 com pg_search (complementa o item 2 do ADR-0005 e o item 2 do ADR-0020) | Aceito | D1 |
 | [0023](0023-motor-de-consulta-langgraph.md) | Motor de consulta LangGraph (complementa o item 2 do ADR-0011) | Aceito | — |
@@ -38,6 +38,7 @@ Cada arquivo registra uma decisão. Um ADR aceito não muda. Para mudar uma deci
 | [0032](0032-grafo-de-conhecimento-com-lightrag.md) | Grafo de conhecimento com LightRAG | Aceito | — |
 | [0033](0033-okf-e-llm-wiki.md) | OKF v0.2 e LLM-Wiki | Aceito | — |
 | [0034](0034-parser-leve-pdf-docx.md) | Parser leve de PDF e DOCX sem modelos de layout | Aceito | — |
+| [0035](0035-publicacao-pypi-suspensa.md) | Publicação no PyPI suspensa | Aceito | — |
 | [0036](0036-resposta-a-mensagens-sociais.md) | Resposta a mensagens sociais | Aceito | — |
 
 ## Modelo
