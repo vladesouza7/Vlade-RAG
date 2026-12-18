@@ -1,0 +1,100 @@
+{#- Screen "Buscar trechos" (port of SearchPage.tsx), in the format of "Perguntar". Context:
+    page_context + cfg (slug, name). The Alpine component searchPage() of static/js/search.js
+    keeps the searches and their results in this browser. -#}
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% import "chat/_macros.html" as chat_ui %}
+{% block page_class %}fill{% endblock %}
+{% block sidebar_extra %}{% if kb %}{{ chat_ui.history('search', kb.slug) }}{% endif %}{% endblock %}
+
+{#- The search box: in the empty screen or under the results (one copy at a time, through x-if). -#}
+{% macro search_box() -%}
+<div class="composer">
+  <form class="search-box" role="search" hx-boost="false" @submit.prevent="run()">
+    <div class="search-row">
+      {{ ui.icon('search') }}
+      <label for="q" class="sr-only">O que você procura?</label>
+      <input id="q" placeholder="Busque um assunto em {{ kb.name }}…" autocomplete="off" x-model="query"
+             x-init="$nextTick(() => $el.focus())">
+    </div>
+    <div class="composer-bar">
+      {{ chat_ui.chip_menu('list-ordered', 'Quantidade de trechos', 'topK', 'AMOUNTS', up='!!result') }}
+      {{ chat_ui.chip_menu('arrow-down-wide-narrow', 'Ordenação', 'rerank', 'ORDER', up='!!result') }}
+      <span class="grow"></span>
+      <button type="submit" class="send-btn" :disabled="!query.trim() || loading" aria-label="Buscar" title="Buscar (Enter)">
+        <i class="li-arrow-up" :class="{ 'li-loader-circle': loading, spin: loading, 'li-arrow-up': !loading }" aria-hidden="true"></i>
+      </button>
+    </div>
+  </form>
+</div>
+{%- endmacro %}
+
+{% block content %}
+{% if not kb %}
+<div class="chat-empty">{{ ui.alert(layout_error or 'Essa pasta não existe mais.') }}</div>
+{% else %}
+<div class="chat" :class="{ empty: !result }" x-data='searchPage({{ cfg|tojson }})'>
+  <template x-if="!result">
+    <div class="chat-empty">
+      <h1 class="chat-greet">
+        <span class="greet-mascot">{{ ui.mascot(64) }}</span>
+        O que você procura?
+      </h1>
+      <template x-if="error">
+        <div class="alert danger" role="alert">{{ ui.icon('circle-alert') }}<div x-text="error"></div></div>
+      </template>
+      {{ search_box() }}
+    </div>
+  </template>
+
+  <template x-if="result">
+    <div class="chat-scroll" x-ref="scroll">
+      <div class="search-page">
+        <template x-if="result.results.length === 0">
+          <p class="search-empty" x-text="'Nenhum trecho fala sobre “' + searched + '”.'"></p>
+        </template>
+        <template x-if="result.results.length > 0">
+          <div class="col">
+            <p class="search-meta" x-text="DocMind.plural(result.results.length, 'trecho', 'trechos') + ' para “' + searched + '”'"></p>
+            <div class="hits">
+              <template x-for="h in result.results" :key="h.chunk_id">
+                <article class="hit">
+                  <div class="hit-head">
+                    {{ ui.icon('file-text') }}
+                    <b class="truncate" x-text="nameOf(h.document_id, h.document_title)"></b>
+                    <span x-show="h.page != null" x-text="'· p. ' + h.page"></span>
+                    <span class="truncate" x-show="h.section" x-text="'· ' + h.section"></span>
+                    <span class="hit-score" :title="levelTitle(h)">
+                      <span class="bars" aria-hidden="true">
+                        <template x-for="n in [1, 2, 3, 4]" :key="n">
+                          <span :class="{ on: n <= level(h) }"></span>
+                        </template>
+                      </span>
+                      <span class="sr-only" x-text="LEVEL[level(h)]"></span>
+                    </span>
+                  </div>
+                  <p :class="{ open: expanded[h.chunk_id] }" x-html="DocMind.highlight(DocMind.cleanText(h.text), searched)"></p>
+                  <template x-if="h.text.length > 380">
+                    <button type="button" class="link-btn more" @click="toggle(h.chunk_id)"
+                            :aria-expanded="String(!!expanded[h.chunk_id])"
+                            x-text="expanded[h.chunk_id] ? 'Mostrar menos' : 'Ver trecho completo'"></button>
+                  </template>
+                </article>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </template>
+  <template x-if="result && error">
+    <div class="composer-alert">
+      <div class="alert danger" role="alert">{{ ui.icon('circle-alert') }}<div x-text="error"></div></div>
+    </div>
+  </template>
+  <template x-if="result">
+    {{ search_box() }}
+  </template>
+</div>
+{% endif %}
+{% endblock %}

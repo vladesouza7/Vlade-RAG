@@ -1229,6 +1229,28 @@ vlade-rag mcp serve --transport stdio|http [--host 127.0.0.1] [--port 8765]
 
 A CLI fala com o banco diretamente pelos casos de uso. A CLI lê a chave de `VLADE_API_KEY`. Os comandos `db`, `tenant` e `key` exigem a credencial de dono do banco.
 
+### 14.4. Interface web (DocMind)
+
+O DocMind fica em `frontend/` e é um cliente da API REST (ADR-0038). O DocMind não importa o pacote `vlade_rag`. O DocMind tem `pyproject.toml` e `uv.lock` próprios.
+
+| Parte | Tecnologia | Função |
+|---|---|---|
+| Servidor | FastAPI, Jinja2, httpx2 | Gera o HTML de cada tela e chama a API com a chave da sessão |
+| Sessão | cookie cifrado (AES-GCM), `HttpOnly`, `SameSite=Strict` | Guarda a chave de API e o servidor escolhido. O navegador não lê a chave |
+| Navegador | htmx 2, Alpine.js 3 | O htmx troca partes da página. O Alpine.js guarda o estado local: tema, menus, modais, chat em andamento |
+| Estilo | Tailwind CSS 4 (standalone CLI) | Gera `static/css/app.css`, que entra no repositório |
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `VRAG_API_URL` | `http://127.0.0.1:8000` | Servidor padrão da API |
+| `VRAG_ALLOWED_SERVERS` | vazio | Outros servidores que o usuário pode escolher, separados por vírgula |
+| `DOCMIND_ADDR` | `127.0.0.1:8090` | Endereço do servidor do DocMind |
+| `DOCMIND_SECRET_KEY` | aleatório a cada início | Segredo do cookie de sessão. Use 16 caracteres ou mais |
+| `DOCMIND_COOKIE_SECURE` | `false` | Com `true`, o cookie vai só por HTTPS |
+| `DOCMIND_GRAPH_PROVIDER`, `DOCMIND_GRAPH_MODEL`, `DOCMIND_GRAPH_MAX_OUTPUT_TOKENS` | `openrouter`, vazio, `4096` | Valores iniciais do grafo no formulário "Nova pasta" |
+
+Cada tela tem rotas próprias no DocMind (`/f/{pasta}/chat`, `/f/{pasta}/docs`, `/f/{pasta}/search`, `/f/{pasta}/wiki`, `/f/{pasta}/graph`, `/settings`). O DocMind não tem proxy genérico para a API. Uma requisição que muda dados precisa do cabeçalho `HX-Request` ou `X-DocMind`, e o servidor recusa uma requisição de outra origem.
+
 ## 15. Segurança
 
 | Tema | Regra |
@@ -1318,7 +1340,7 @@ O Prometheus carrega oito alertas de `deploy/observability/prometheus/rules/aler
 | `rustfs` (S3) | não (sistema de arquivos). O perfil `s3` liga o serviço | sim | sim | Apache-2.0 (ADR-0021) |
 | `kestra` | não | sim | sim | Apache-2.0 |
 | `phoenix` | perfil `phoenix` | perfil `phoenix` | perfil `phoenix` | Elastic License 2.0, serviço separado (ADR-0026) |
-| `chat` | perfil `chat` | perfil `chat` | perfil `chat` | MIT. App de teste de `examples/chat-streamlit` |
+| `docmind` | perfil `docmind` | perfil `docmind` | perfil `docmind` | MIT. Interface web de `frontend/` (ADR-0038) |
 | `alloy` | não | sim | sim | Apache-2.0 |
 | `prometheus` | não | não | sim | Apache-2.0 |
 | `loki`, `tempo`, `grafana` | não | não | sim | AGPL-3.0 |

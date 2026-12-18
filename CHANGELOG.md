@@ -29,6 +29,7 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 
 ### Adicionado
 
+- Interface web DocMind em `frontend/` (ADR-0038). O servidor gera as páginas com FastAPI e Jinja2. O navegador usa htmx, Alpine.js e Tailwind CSS. O DocMind tem as telas Perguntar, Documentos, Buscar trechos, Wiki, Grafo e Configurações. O DocMind também cria e exclui pastas. A chave de API fica num cookie de sessão cifrado, e o código JavaScript não lê a chave. O serviço `docmind` do Compose, no perfil `docmind`, sobe a interface em `http://127.0.0.1:8088`.
 - Rota `DELETE /v1/knowledge-bases/{kb}` (ADR-0037): apaga uma base inteira. A rota apaga os documentos, as versões, os trechos, os vetores e o espaço de embeddings ativo. Também apaga os arquivos originais, o grafo, as páginas da wiki e o cache semântico. Sem `?confirm=true`, a rota devolve só a prévia, com as contagens em `will_delete` e os jobs ativos em `active_jobs`. Com um job `pending` ou `running` na base, a confirmação devolve 409. O papel `admin` é necessário (`DeleteKnowledgeBase`). Os ports `KnowledgeRepository` e `GraphIndex` ganharam o método `delete_knowledge_base`.
 - Rota `GET /v1/me`: devolve o tenant, o principal e os papéis da credencial. Um cliente usa a rota para esconder as ações que os papéis não permitem.
 - Com `?confirm=true`, `POST /v1/knowledge-bases/{kb}/graph/reindex` devolve também `job_ids`, os ids dos jobs criados. O cliente acompanha cada job com `GET /v1/jobs/{id}`.
@@ -52,6 +53,10 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 
 - O app `examples/chat-streamlit` explica a falha de ingestão de um arquivo. Antes, o app mostrava o erro técnico do job em inglês, por exemplo `failed, ollama is unreachable: ConnectError(...)`. Agora, o app diz em qual etapa o processamento parou, qual é a causa provável e o que o usuário deve fazer. O erro original continua no fim da mensagem, como detalhe técnico. O módulo `vlade_chat/messages.py` traduz os códigos `unavailable`, `invalid_argument`, `rate_limited`, `quota_exceeded`, `forbidden` e `conflict`, e os erros HTTP 401, 402, 429 e 5xx dos provedores.
 - Publicação no PyPI suspensa (fase 5, tarefa 5.9, ADR-0035). O projeto não publica pacotes no PyPI nesta versão. As distribuições continuam disponíveis nos artefatos da CI e no repositório. O segundo critério de aceite da fase 5 e a meta RNF-09 ficam suspensos.
+
+### Removido
+
+- O app de teste em Streamlit (`examples/chat-streamlit`) e o serviço `chat` do Compose. O DocMind substitui os dois (ADR-0038). As variáveis `VLADE_CHAT_*` não têm mais efeito.
 
 ## [0.4.0] - 2026-11-23
 

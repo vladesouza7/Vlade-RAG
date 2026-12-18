@@ -1,0 +1,21 @@
+{#- Key field and, when the configuration allows other servers, the server choice.
+    Context: servers, default_server, values, key_label (optional). -#}
+{% import "macros.html" as ui %}
+{% if servers %}
+<div class="field">
+  <label class="field-label" for="server">Servidor</label>
+  <div class="input-icon">
+    {{ ui.icon('server') }}
+    <select id="server" name="server" class="select input-lg" style="padding-left: 2.625rem">
+      <option value="">{{ default_server }} (padrão)</option>
+      {% for s in servers %}
+      <option value="{{ s }}"{% if values.server == s %} selected{% endif %}>{{ s }}</option>
+      {% endfor %}
+    </select>
+  </div>
+</div>
+{% endif %}
+<div class="field">
+  <label class="field-label" for="api-key">{{ key_label or 'Chave de acesso' }}</label>
+  {{ ui.secret_input('api-key', 'api_key', 'key-round', 'Insira a chave fornecida pelo administrador', autofocus=true) }}
+</div>

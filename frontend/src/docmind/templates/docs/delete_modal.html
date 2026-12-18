@@ -1,0 +1,24 @@
+{#- Delete a document. Context: slug, doc, n (will_delete of the dry run of the server: versions,
+    chunks, embeddings, stored_objects). The name is the one given in this browser, when there is
+    one; the form sends it for the toast. -#}
+{% import "macros.html" as ui %}
+{% set base = '/f/' ~ quote(slug) ~ '/docs' %}
+{% set footer %}
+<button type="button" class="btn btn-ghost" @click="DocMind.closeModal()">Não, manter</button>
+{{ ui.submit('Sim, excluir', 'trash-2', variant='danger', form='delete-doc-form') }}
+{% endset %}
+{% call ui.modal('Excluir documento?', 'trash-2', tone='danger', footer=footer,
+                 x_data={'slug': slug, 'id': doc.id|string, 'title': doc.title}|tojson) %}
+  <p>
+    <b class="strong" x-text="DocMind.docNames.nameOf(slug, id, title)">{{ doc.title }}</b> será apagado do servidor e não poderá mais ser usado nas respostas.
+    Esta ação <b>não pode ser desfeita</b>.
+  </p>
+  <p class="small muted">
+    Serão removidos {{ (n.chunks or 0)|plural('trecho indexado', 'trechos indexados') }} e {{ (n.versions or 0)|plural('versão', 'versões') }}.
+  </p>
+  <form id="delete-doc-form" method="post" action="{{ base }}/{{ doc.id }}/delete"
+        hx-post="{{ base }}/{{ doc.id }}/delete" hx-target="#delete-doc-error" hx-swap="innerHTML">
+    <input type="hidden" name="name" value="{{ doc.title }}" :value="DocMind.docNames.nameOf(slug, id, title)">
+    <div id="delete-doc-error"></div>
+  </form>
+{% endcall %}

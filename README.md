@@ -88,6 +88,16 @@ A imagem padrão lê texto, Markdown e HTML. Para PDF e DOCX, instale o extra `d
 
 A documentação interativa da API fica em `http://127.0.0.1:8000/docs` fora do ambiente `prod`. Se a porta 8000 já estiver em uso, mude `VLADE_API_HOST_PORT` no `.env`.
 
+### Interface web (DocMind)
+
+O DocMind é a interface web da API: pastas, documentos, perguntas, busca de trechos, wiki e grafo. Defina `DOCMIND_SECRET_KEY` no `.env` e suba o perfil `docmind`:
+
+```bash
+docker compose --profile dev --profile docmind up -d --build
+```
+
+O DocMind responde em `http://127.0.0.1:8088`. Veja o [README do DocMind](frontend/README.md).
+
 ### Modelos locais com Ollama (opcional)
 
 O Ollama roda os modelos na própria máquina e precisa de muita memória e CPU. Para usar, suba o perfil `ollama`, defina `OLLAMA_BASE_URL=http://ollama:11434` e baixe os modelos:
@@ -167,6 +177,7 @@ O analisador de Markdown guarda o frontmatter OKF nos metadados do documento. O 
 |---|---|
 | `packages/python/` | Pacote `vlade-rag` |
 | `packages/rust/vlade_rag_core/` | Motor nativo `vlade-rag-core` |
+| `frontend/` | Interface web DocMind (FastAPI, htmx, Alpine.js, Tailwind CSS) |
 | `tests/` | Testes de unidade, contrato, integração e ponta a ponta |
 | `deploy/` | Compose, Dockerfiles, PostgreSQL |
 | `docs/` | Especificação, arquitetura, MCP, roadmap, ADRs e guias de operação |

@@ -1,0 +1,90 @@
+{#- Screen "wiki" (port of WikiScreen.tsx). Context: page_context + error, pages, paths, wiki_page
+    (the open page or None), view (page_view(wiki_page)), requested (the URL names the page),
+    file_name. Alpine: "wiki" in static/js/wiki.js (filter, open page, last page seen). -#}
+{% extends "layout.html" %}
+{% block content %}
+{% if error or not kb %}
+<div class="card">
+  {% call ui.empty('library-big', 'Não foi possível abrir a wiki') %}
+    <p>{{ error }}</p>
+    <div class="actions">
+      <a class="btn" href="{{ request.url.path }}">{{ ui.icon('refresh-cw') }} Tentar de novo</a>
+    </div>
+  {% endcall %}
+</div>
+{% else %}
+{% set base = '/f/' ~ quote(kb.slug) ~ '/wiki' %}
+{% set can_write = access.can('writer') %}
+<div class="wiki-page" x-data="wiki" data-slug="{{ kb.slug }}" data-current="{{ wiki_page.path if wiki_page else '' }}"
+     data-requested="{{ '1' if requested else '' }}" data-paths='{{ paths|tojson }}'>
+  <header class="docs-head">
+    <div>
+      <h1>Wiki</h1>
+      <p class="docs-count">
+        Páginas que o modelo escreve a partir dos documentos, com citações. Os documentos não mudam.{% if pages %} {{ pages|length|plural('página', 'páginas') }}.{% endif %}
+      </p>
+    </div>
+    <div class="docs-actions">
+      <button type="button" class="btn" hx-post="{{ base }}/lint" hx-target="#wiki-lint" hx-swap="innerHTML"{% if not pages %} disabled{% endif %}>
+        <i class="li-stethoscope when-idle" aria-hidden="true"></i><i class="li-loader-circle spin when-busy" aria-hidden="true"></i>
+        Verificar a wiki
+      </button>
+      {% if can_write %}
+      <button type="button" class="btn btn-primary" hx-get="{{ base }}/generate?origin=wiki" hx-target="#modal">
+        {{ ui.icon('feather') }} Gerar página
+      </button>
+      {% endif %}
+    </div>
+  </header>
+
+  <div id="wiki-lint"></div>
+
+  {% if not pages %}
+  <div class="card">
+    {% call ui.empty('library-big', 'A wiki desta pasta está vazia') %}
+      {% if can_write %}
+      <p>Escolha um tema e o modelo escreve uma página a partir dos documentos. No chat, cada resposta também tem o botão “Salvar na wiki”.</p>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" hx-get="{{ base }}/generate?origin=wiki" hx-target="#modal">
+          {{ ui.icon('feather') }} Gerar a primeira página
+        </button>
+      </div>
+      {% else %}
+      <p>Esta chave só lê a wiki. Para gerar páginas, conecte com uma chave que tenha o papel writer ou admin.</p>
+      {% endif %}
+    {% endcall %}
+  </div>
+  {% else %}
+  <div class="wiki-layout">
+    <nav class="wiki-nav" aria-label="Páginas da wiki">
+      {% if pages|length > 6 %}
+      <div class="search-pill">
+        {{ ui.icon('search') }}
+        <input placeholder="Procurar página" aria-label="Procurar página" x-model="filter" autocomplete="off">
+      </div>
+      {% endif %}
+      <ul>
+        {% for p in pages %}
+        <li data-search="{{ p.title|lower if p.title }} {{ p.path|lower }}" x-show="matches($el.dataset.search)">
+          <a href="{{ base }}?page={{ quote(p.path) }}" hx-get="{{ base }}?page={{ quote(p.path) }}"
+             hx-target="#wiki-view" hx-select="#wiki-view" hx-swap="outerHTML" hx-push-url="true"
+             data-path="{{ p.path }}" title="{{ p.path }}" @click="select($el.dataset.path)"
+             {% if wiki_page and p.path == wiki_page.path %}aria-current="page"{% endif %}
+             :aria-current="current === $el.dataset.path ? 'page' : null">
+            {{ ui.icon('list' if p.path.endswith('index.md') else 'history' if p.path.endswith('log.md') else 'newspaper') }}
+            <span class="grow" style="min-width: 0">
+              <b class="truncate">{{ p.title or file_name(p.path) }}</b>
+              <small class="truncate">{{ p.path }}</small>
+            </span>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+    </nav>
+
+    {% include "wiki/partials/view.html" %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

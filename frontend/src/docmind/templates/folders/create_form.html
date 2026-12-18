@@ -1,0 +1,49 @@
+{#- Fields of "new folder" (modal and first-folder page). Context: graph (provider, model,
+    tokens, enabled), values, error, in_modal. The graph values start from the configuration and
+    then from the last ones used in this browser (Alpine, localStorage). -#}
+{% import "macros.html" as ui %}
+<div class="field">
+  <label class="field-label" for="kb-name">Nome da pasta</label>
+  <input id="kb-name" name="name" class="input input-lg" maxlength="200" required autofocus
+         value="{{ values.name or '' }}" placeholder="Dê um nome para a pasta" autocomplete="off">
+</div>
+
+<div class="graph-option"
+     x-data='{ on: {{ (values.graph == "1")|tojson }},
+               provider: DocMind.store.get("graphProvider", {{ graph.provider|tojson }}),
+               model: DocMind.store.get("graphModel", {{ graph.model|tojson }}),
+               tokens: DocMind.store.get("graphTokens", {{ graph.tokens|tojson }}) }'
+     x-effect="if (on) { DocMind.store.set('graphProvider', provider); DocMind.store.set('graphModel', model); DocMind.store.set('graphTokens', Number(tokens) || 4096) }">
+  <label class="switch">
+    <input type="checkbox" name="graph" value="1" x-model="on">
+    <span class="switch-track"></span>
+    <span><b>Grafo de conhecimento</b> (LightRAG)</span>
+  </label>
+  <p class="small muted">
+    Liga as relações entre pessoas, lugares e assuntos dos documentos. O modelo de extração lê cada trecho e gasta créditos do provedor.
+    Não dá para ligar depois: o servidor não muda a configuração de uma pasta que já existe.
+  </p>
+  <div class="graph-fields" x-show="on" x-cloak>
+    <div class="field">
+      <label class="field-label" for="kb-graph-provider">Provedor</label>
+      <input id="kb-graph-provider" name="graph_provider" class="input" x-model="provider" placeholder="openrouter" :required="on">
+    </div>
+    <div class="field">
+      <label class="field-label" for="kb-graph-model">Modelo de extração</label>
+      <input id="kb-graph-model" name="graph_model" class="input" x-model="model" placeholder="provedor/modelo" :required="on">
+    </div>
+    <div class="field">
+      <label class="field-label" for="kb-graph-tokens">Tokens de saída</label>
+      <input id="kb-graph-tokens" name="graph_max_output_tokens" class="input" type="number" min="256" max="65536" step="1024" x-model="tokens">
+    </div>
+    <p class="small muted span-all">
+      Use um modelo grande (32B ou mais), com contexto de 32k e sem raciocínio. Para um modelo com raciocínio, aumente os tokens de saída
+      (por exemplo, 16384): com um limite baixo a extração pode vir vazia.
+    </p>
+  </div>
+</div>
+
+<div id="create-error">{% if error %}{{ ui.alert(error) }}{% endif %}</div>
+{% if not in_modal %}
+{{ ui.submit('Criar pasta', 'folder-plus', size='lg', block=true) }}
+{% endif %}

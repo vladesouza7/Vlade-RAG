@@ -1,0 +1,65 @@
+{% import "macros.html" as ui %}
+{#- Markup shared by the chat and the search screens. Import with:
+    {% import "chat/_macros.html" as chat_ui %} -#}
+
+{#- A compact "chip" selector (port of ChipMenu.tsx): shows the current option and opens a menu.
+    model: the Alpine property that holds the value. options: an Alpine expression with a list of
+    {value, label, hint}. up: an Alpine expression, true to open the menu upwards. -#}
+{% macro chip_menu(icon, label, model, options, up="true") -%}
+<div class="chip-menu" x-data="menu" @click.outside="close()" @keydown.escape.stop="close()">
+  <button type="button" class="chip" :class="{ open: open }" aria-haspopup="menu" :aria-expanded="String(open)"
+          @click="toggle()" title="{{ label }}">
+    {{ ui.icon(icon) }}
+    <span x-text="DocMind.optionLabel({{ options }}, {{ model }})"></span>
+    <i class="li-chevron-down chev" aria-hidden="true"></i>
+  </button>
+  <div class="menu chip-list" :class="{ up: {{ up }} }" role="menu" aria-label="{{ label }}" x-show="open" x-cloak>
+    <div class="menu-title">{{ label }}</div>
+    <template x-for="o in {{ options }}" :key="o.value">
+      <button type="button" role="menuitemradio" class="menu-item" :aria-checked="String(o.value === {{ model }})"
+              @click="{{ model }} = o.value; close()">
+        <span class="grow"><span x-text="o.label"></span><small class="menu-hint" x-show="o.hint" x-text="o.hint"></small></span>
+        <i class="li-check" aria-hidden="true" x-show="o.value === {{ model }}"></i>
+      </button>
+    </template>
+  </div>
+</div>
+{%- endmacro %}
+
+{#- "Recentes" of the sidebar (port of HistoryList.tsx): conversations (kind "chat") or searches
+    (kind "search") of the folder, kept in this browser. -#}
+{% macro history(kind, slug) -%}
+{% set is_chat = kind == 'chat' %}
+<div class="history" x-data='historyList({{ {"kind": kind, "slug": slug}|tojson }})'>
+  <button type="button" class="nav-link" @click="open(null)" title="{{ 'Nova conversa' if is_chat else 'Nova busca' }}">
+    {% if is_chat %}{{ ui.icon('message-square-plus') }}{% else %}{{ ui.icon('search') }}{% endif %}
+    <span class="nav-text">{{ 'Nova conversa' if is_chat else 'Nova busca' }}</span>
+  </button>
+  <template x-for="g in groups" :key="g.label">
+    <div class="history-group">
+      <div class="side-label" x-text="g.label"></div>
+      <template x-for="it in g.items" :key="it.id">
+        <div class="history-item" :class="{ editing: editing === it.id }"
+             :aria-current="it.id === $store.history.activeId ? 'true' : null">
+          <template x-if="editing === it.id">
+            <input class="history-edit" aria-label="{{ 'Novo nome da conversa' if is_chat else 'Novo nome da busca' }}"
+                   maxlength="80" x-model="draft" x-init="$nextTick(() => { $el.focus(); $el.select() })"
+                   @blur="commit()" @keydown.enter.prevent="commit()" @keydown.escape.stop.prevent="editing = null">
+          </template>
+          <button type="button" class="history-open" x-show="editing !== it.id" @click="open(it.id)" :title="it.title">
+            <span class="truncate" x-text="it.title"></span>
+          </button>
+          <button type="button" class="history-act" x-show="editing !== it.id" @click="edit(it)"
+                  :aria-label="'Renomear “' + it.title + '”'" title="Renomear">
+            <i class="li-pencil" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="history-act del" x-show="editing !== it.id" @click="remove(it.id)"
+                  :aria-label="'Apagar “' + it.title + '”'" title="Apagar">
+            <i class="li-trash-2" aria-hidden="true"></i>
+          </button>
+        </div>
+      </template>
+    </div>
+  </template>
+</div>
+{%- endmacro %}

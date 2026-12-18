@@ -1,0 +1,24 @@
+{#- Connection page. Context: servers (allowed servers besides the default), default_server,
+    error, values. -#}
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Bem-vindo · DocMind{% endblock %}
+{% block body %}
+<main class="welcome">
+  <div class="welcome-box">
+    {{ ui.mascot(88) }}
+    <h1>Bem-vindo ao DocMind</h1>
+    <p>Informe sua chave de acesso para continuar.</p>
+    <form class="col" method="post" action="/connect" hx-post="/connect" hx-target="#connect-error" hx-swap="innerHTML">
+      {% include "auth/connect_fields.html" %}
+      <label class="switch">
+        <input type="checkbox" name="remember" value="1"{% if values.remember %} checked{% endif %}>
+        <span class="switch-track"></span>
+        <span>Manter conectado neste navegador por 30 dias</span>
+      </label>
+      <div id="connect-error">{% if error %}{{ ui.alert(error) }}{% endif %}</div>
+      {{ ui.submit('Conectar', size='lg', block=true, busy_label='Verificando…') }}
+    </form>
+  </div>
+</main>
+{% endblock %}

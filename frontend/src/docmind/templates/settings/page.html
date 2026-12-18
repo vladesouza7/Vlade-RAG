@@ -1,0 +1,112 @@
+{#- Settings. Context: page context plus masked_key, server_label, can_change_server. -#}
+{% extends "layout.html" %}
+{% block content %}
+<div class="settings-page">
+  <div class="page-head"><h1>Configurações</h1></div>
+
+  <section class="card">
+    <div class="card-head"><h2>{{ ui.icon('palette') }}Aparência</h2></div>
+    <div class="setting">
+      <div><h3>Tema</h3></div>
+      <div class="segmented" role="radiogroup" aria-label="Tema">
+        {% for value, label, icon in [('light', 'Claro', 'sun'), ('dark', 'Escuro', 'moon'), ('system', 'Automático', 'monitor')] %}
+        <button type="button" role="radio" :aria-checked="String($store.prefs.mode === '{{ value }}')" @click="$store.prefs.setMode('{{ value }}')">
+          {{ ui.icon(icon) }}{{ label }}
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="setting">
+      <div>
+        <h3>Ícone</h3>
+        <p>Aparece no menu, na tela inicial e na aba do navegador.</p>
+      </div>
+      <div class="mascot-picker" role="radiogroup" aria-label="Ícone" x-data="mascotPicker">
+        <template x-for="id in $store.mascot.ids" :key="id">
+          <button type="button" role="radio" class="mascot-option"
+                  :aria-checked="String($store.mascot.choice.kind === 'preset' && $store.mascot.choice.id === id)"
+                  @click="$store.mascot.set({ kind: 'preset', id: id })">
+            <span class="mascot-box" style="width: 40px; height: 40px" x-html="$store.mascot.preset(id, 40)"></span>
+            <span x-text="$store.mascot.presets[id].label"></span>
+          </button>
+        </template>
+        <button type="button" role="radio" class="mascot-option" title="Enviar uma imagem"
+                :aria-checked="String($store.mascot.choice.kind === 'image')" @click="$refs.file.click()">
+          <template x-if="$store.mascot.choice.kind === 'image'">
+            <img class="mascot-img" :src="$store.mascot.choice.src" width="40" height="40" alt="">
+          </template>
+          <template x-if="$store.mascot.choice.kind !== 'image'">
+            <span class="mascot-upload">{{ ui.icon('image-plus') }}</span>
+          </template>
+          <span x-text="$store.mascot.choice.kind === 'image' ? 'Trocar' : 'Imagem'"></span>
+        </button>
+        <input type="file" accept="image/*" hidden x-ref="file" @change="upload($event.target.files[0]); $event.target.value = ''">
+      </div>
+    </div>
+    <div class="setting">
+      <div><h3>Tamanho do texto</h3></div>
+      <div class="segmented" role="radiogroup" aria-label="Tamanho do texto">
+        {% for value, label in [('md', 'Normal'), ('lg', 'Grande'), ('xl', 'Muito grande')] %}
+        <button type="button" role="radio" :aria-checked="String($store.prefs.textSize === '{{ value }}')" @click="$store.prefs.setTextSize('{{ value }}')">{{ label }}</button>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>{{ ui.icon('shield') }}Conexão</h2>
+      <form method="post" action="/disconnect" hx-post="/disconnect" style="margin-left: auto">
+        <button type="submit" class="btn btn-sm btn-ghost danger-text">{{ ui.icon('log-out') }} Desconectar</button>
+      </form>
+    </div>
+    <div class="secret-list">
+      <div class="secret-row">
+        <span class="secret-ico">{{ ui.icon('server') }}</span>
+        <div class="secret-main">
+          <span class="secret-label">Servidor</span>
+          <span class="secret-value mono">{{ server }}</span>
+        </div>
+        {% if can_change_server %}
+        <button type="button" class="icon-btn sm" hx-get="/settings/server" hx-target="#modal" aria-label="Editar servidor" title="Editar">{{ ui.icon('pencil') }}</button>
+        {% endif %}
+      </div>
+      <div class="secret-row">
+        <span class="secret-ico">{{ ui.icon('key-round') }}</span>
+        <div class="secret-main">
+          <span class="secret-label">Chave de acesso</span>
+          <span class="secret-value mono">{{ masked_key }}</span>
+        </div>
+        <button type="button" class="icon-btn sm" hx-get="/settings/key" hx-target="#modal" aria-label="Editar chave de acesso" title="Editar">{{ ui.icon('pencil') }}</button>
+      </div>
+    </div>
+    <p class="card-pad small muted" style="padding-top: 0">
+      {{ ui.icon('lock') }} A chave fica guardada no servidor do DocMind, num cookie cifrado. O navegador não tem acesso a ela.
+      {% if remember %}Você continua conectado por 30 dias.{% else %}A conexão termina quando você fecha o navegador.{% endif %}
+    </p>
+    {% if access.label %}
+    <p class="card-pad small muted" style="padding-top: 0">{{ ui.icon('user-cog') }} Permissão desta chave: {{ access.label }}.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>{{ ui.icon('chart-pie') }}Uso da conta</h2></div>
+    <div hx-get="/settings/usage" hx-trigger="load" hx-swap="outerHTML">
+      <div class="card-pad muted" role="status">Carregando…</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="setting">
+      <div>
+        <h3>Limpar dados deste navegador</h3>
+        <p>Apaga as listas de documentos, os nomes que você deu a eles e o histórico de conversas e buscas guardados aqui. Nada é apagado no servidor.</p>
+      </div>
+      <button type="button" class="btn btn-ghost danger-text"
+              @click="if (confirm('Apagar todos os dados salvos neste navegador? O tema, o tamanho do texto e o ícone ficam.')) { DocMind.clearBrowserData(); location.reload() }">
+        {{ ui.icon('eraser') }} Limpar dados
+      </button>
+    </div>
+  </section>
+</div>
+{% endblock %}

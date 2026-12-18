@@ -231,24 +231,31 @@ services:
     mem_limit: 512m
     restart: unless-stopped
 
-  chat:
-    # Streamlit chat to test a knowledge base (examples/chat-streamlit). It is not part of the
-    # package. Run it with the API: docker compose --profile dev --profile chat up -d
-    # The app calls the API over the Compose network. Each user types an API key in the sidebar:
-    # the service gets no key. The port listens on 127.0.0.1. To open it to the local network,
-    # set VLADE_CHAT_BIND=0.0.0.0 in .env.
-    profiles: [chat]
-    image: vlade-rag-chat:dev
+  docmind:
+    # DocMind, the web interface of the API (frontend/, ADR-0038). It is not part of the Python
+    # package. Run it with the API: docker compose --profile dev --profile docmind up -d
+    # It calls the API over the Compose network. Each user types an API key on the welcome page;
+    # DocMind keeps it in an encrypted session cookie, and the service gets no key. Set
+    # DOCMIND_SECRET_KEY in .env, or every session ends when the container restarts. The port
+    # listens on 127.0.0.1. To open it to the local network, set VLADE_DOCMIND_BIND=0.0.0.0.
+    profiles: [docmind]
+    image: vlade-rag-docmind:dev
     build:
-      context: ../../examples/chat-streamlit
+      context: ../../frontend
     environment:
-      VLADE_CHAT_API_URL: http://api:8000
+      VRAG_API_URL: http://api:8000
+      DOCMIND_ADDR: ":8080"
+      DOCMIND_SECRET_KEY: ${DOCMIND_SECRET_KEY:-}
+      DOCMIND_COOKIE_SECURE: ${DOCMIND_COOKIE_SECURE:-false}
+      DOCMIND_GRAPH_PROVIDER: ${DOCMIND_GRAPH_PROVIDER:-openrouter}
+      DOCMIND_GRAPH_MODEL: ${DOCMIND_GRAPH_MODEL:-}
+      DOCMIND_GRAPH_MAX_OUTPUT_TOKENS: ${DOCMIND_GRAPH_MAX_OUTPUT_TOKENS:-4096}
     ports:
-      - "${VLADE_CHAT_BIND:-127.0.0.1}:${VLADE_CHAT_HOST_PORT:-8501}:8501"
+      - "${VLADE_DOCMIND_BIND:-127.0.0.1}:${VLADE_DOCMIND_HOST_PORT:-8088}:8080"
     depends_on:
       api:
         condition: service_healthy
-    mem_limit: 384m
+    mem_limit: 256m
     restart: unless-stopped
 
   phoenix:
