@@ -288,6 +288,7 @@ class KnowledgeRepository(Protocol):
     async def get_chunks(self, ctx: TenantContext, chunk_ids: Sequence[UUID]) -> list[Chunk]: ...
     async def publish_version(self, ctx: TenantContext, version_id: UUID) -> None: ...
     async def delete_document(self, ctx: TenantContext, document_id: UUID) -> DeletionReport: ...
+    async def delete_knowledge_base(self, ctx: TenantContext, kb_id: UUID, *, dry_run: bool) -> KnowledgeBaseDeletionReport: ...  # ADR-0037
 
 class VectorIndex(Protocol):
     async def ensure_space(self, ctx: TenantContext, space: EmbeddingSpace) -> None: ...
@@ -398,6 +399,7 @@ Os casos de uso ficam em `vlade_rag.core.application`. Cada caso de uso é uma c
 | `GetIngestionStatus` | `reader` | `job_id` | `IngestionJob` com etapas |
 | `GetDocument` | `reader` | base, `document_id`, incluir texto | `Document` e texto opcional |
 | `DeleteDocument` | `admin` | base, `document_id`, `confirm` | prévia ou `DeletionReport` |
+| `DeleteKnowledgeBase` | `admin` | base, `confirm` | prévia ou `KnowledgeBaseDeletionReport`. Recusa uma base com job ativo (ADR-0037) |
 | `Search` | `reader` | `Query`, `top_k`, reranking | lista de `ScoredChunk` |
 | `AnswerQuery` | `reader` | `Query`, parâmetros de geração | `Answer` ou fluxo de `AnswerDelta` |
 | `ReindexKnowledgeBase` | `admin` | base, modo, modelo novo, `confirm` | prévia ou `IngestionJob` |
@@ -1069,7 +1071,7 @@ O grafo de conhecimento usa o LightRAG (ADR-0032). Ele é opcional no servidor e
 | Indexação | Job `graph_index` depois do `publish`. O job usa os trechos já cortados (`ainsert_custom_chunks`) e troca a versão antiga do documento pela nova |
 | Ligação dos trechos | Tabela `vlade_graph_chunks`: SHA-256 do texto do trecho → `chunks.id` |
 | Busca | `aquery_data` no modo `graph.mode` (`local`, `global`, `hybrid`, `mix` ou `naive`). O retriever `graph` devolve só trechos publicados que passam no filtro (`published_chunks`) e entra na fusão RRF |
-| Exclusão | `DeleteDocument` com `confirm` apaga todas as versões do documento no grafo |
+| Exclusão | `DeleteDocument` com `confirm` apaga todas as versões do documento no grafo. `DeleteKnowledgeBase` com `confirm` apaga o workspace inteiro da base (ADR-0037) |
 | Falha | Uma falha do job `graph_index` não marca a versão como falha. Um erro de provedor vira `ProviderUnavailable`, e o worker tenta de novo |
 
 Configuração da base, valores padrão:
@@ -1161,6 +1163,7 @@ Prefixo `/v1`. O cabeçalho `Authorization: Bearer <credencial>` autentica. A cr
 | `GET` | `/v1/knowledge-bases` | `ListKnowledgeBases` |
 | `POST` | `/v1/knowledge-bases` | `CreateKnowledgeBase` |
 | `GET` | `/v1/knowledge-bases/{kb}` | `ListKnowledgeBases` filtrado |
+| `DELETE` | `/v1/knowledge-bases/{kb}` | `DeleteKnowledgeBase`. Sem `?confirm=true`, devolve a prévia. Com um job ativo na base, a confirmação devolve 409 (ADR-0037) |
 | `POST` | `/v1/knowledge-bases/{kb}/documents` | `SubmitIngestion`. Corpo `multipart/form-data`. Resposta 202 |
 | `GET` | `/v1/knowledge-bases/{kb}/documents` | `ListDocuments`. Lista os documentos da base, do mais novo ao mais antigo, sem o texto. Aceita `limit` (1 a 200, padrão 50) e `offset` |
 | `GET` | `/v1/knowledge-bases/{kb}/documents/{id}` | `GetDocument` |

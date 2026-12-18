@@ -25,6 +25,7 @@ from vlade_rag.api.schemas import (
     IngestOut,
     JobOut,
     KnowledgeBaseCreate,
+    KnowledgeBaseDeletionOut,
     KnowledgeBaseOut,
     MeOut,
     QueryIn,
@@ -47,6 +48,7 @@ from vlade_rag.core.application import (
     AnswerQuery,
     CreateKnowledgeBase,
     DeleteDocument,
+    DeleteKnowledgeBase,
     GetDocument,
     GetIngestionStatus,
     GetKnowledgeBase,
@@ -93,6 +95,15 @@ async def create_knowledge_base(
 @router.get("/knowledge-bases/{kb}", response_model=KnowledgeBaseOut)
 async def get_knowledge_base(kb: str, ctx: CtxDep, rt: RuntimeDep) -> KnowledgeBaseOut:
     return KnowledgeBaseOut.of(await GetKnowledgeBase(rt.deps).execute(ctx, kb))
+
+
+@router.delete("/knowledge-bases/{kb}", response_model=KnowledgeBaseDeletionOut)
+async def delete_knowledge_base(
+    kb: str, ctx: CtxDep, rt: RuntimeDep, confirm: bool = False
+) -> KnowledgeBaseDeletionOut:
+    """Without ``confirm``: a preview. With ``confirm``: delete the base and all it holds."""
+    report = await DeleteKnowledgeBase(rt.deps).execute(ctx, knowledge_base=kb, confirm=confirm)
+    return KnowledgeBaseDeletionOut.of(report)
 
 
 @router.post(

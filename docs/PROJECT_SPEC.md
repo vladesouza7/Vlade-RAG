@@ -66,6 +66,7 @@ O framework troca componentes por configuração: provedor de LLM, modelo de emb
 | UC-12 | Trocar um componente por configuração | Desenvolvedor integrador | Configuração |
 | UC-13 | Acrescentar um adapter por plugin | Desenvolvedor integrador, Contribuidor | Entry point Python |
 | UC-14 | Monitorar o sistema | Operador | Grafana, Arize Phoenix |
+| UC-15 | Apagar uma base de conhecimento | Administrador de tenant | API |
 
 ## 5. Requisitos funcionais
 
@@ -122,6 +123,7 @@ O framework troca componentes por configuração: provedor de LLM, modelo de emb
 |---|---|
 | RF-40 | A exclusão de um documento deve apagar as versões, os chunks, os vetores, as entradas de cache e o arquivo original. |
 | RF-41 | A exclusão de um tenant deve apagar todos os dados do tenant. |
+| RF-43 | A exclusão de uma base de conhecimento deve apagar todos os dados da base. Os dados são os documentos, as versões, os chunks, os vetores e o espaço de embeddings ativo. Também são os arquivos originais, o grafo, as páginas da wiki e as entradas de cache. Sem confirmação, a exclusão deve mostrar só uma prévia. Com um job ativo na base, a exclusão deve falhar com `conflict` (ADR-0037). |
 | RF-42 | O registro de consultas deve guardar o hash da consulta por padrão. A configuração do tenant pode ativar o registro do texto da consulta. |
 
 ### 5.6. Interfaces

@@ -16,6 +16,7 @@ from tests.conftest import World
 from vlade_rag.core.application import (
     CreateKnowledgeBase,
     DeleteDocument,
+    DeleteKnowledgeBase,
     GetIngestionStatus,
     ReindexGraph,
     Search,
@@ -145,6 +146,25 @@ async def test_delete_document_removes_it_from_the_graph(world: World) -> None:
     )
     view = await SearchGraph(world.deps).execute(
         world.reader, knowledge_base="teologia", text="Grudem"
+    )
+    assert view.entities == () and view.chunks == []
+
+
+async def test_delete_knowledge_base_drops_its_graph(world: World) -> None:
+    await _setup(world)
+    await _ingest(world, "grudem.md", GRUDEM)
+    await _ingest(world, "ryrie.md", RYRIE)
+    await world.drain_jobs()
+    report = await DeleteKnowledgeBase(world.deps).execute(
+        world.admin, knowledge_base="teologia", confirm=True
+    )
+    assert report.executed and report.graph_documents == 2
+    # Same slug and same graph index, new base: the old graph must not come back.
+    await CreateKnowledgeBase(world.deps).execute(
+        world.admin, slug="teologia", name="KB", config=graph_config()
+    )
+    view = await SearchGraph(world.deps).execute(
+        world.reader, knowledge_base="teologia", text="Grudem Ryrie"
     )
     assert view.entities == () and view.chunks == []
 

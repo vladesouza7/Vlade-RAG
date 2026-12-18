@@ -216,6 +216,24 @@ class DeletionReport:
 
 
 @dataclass(frozen=True, slots=True)
+class KnowledgeBaseDeletionReport:
+    """What the deletion of a base removes (ADR-0037). ``active_jobs`` blocks the deletion."""
+
+    knowledge_base_id: UUID
+    slug: str
+    documents: int
+    versions: int
+    chunks: int
+    embeddings: int
+    stored_objects: int
+    active_jobs: int
+    executed: bool
+    wiki_pages: int = 0
+    graph_documents: int = 0
+    audit_event_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class AuditEvent:
     tenant_id: UUID
     interface: str

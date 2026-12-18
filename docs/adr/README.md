@@ -40,6 +40,7 @@ Cada arquivo registra uma decisão. Um ADR aceito não muda. Para mudar uma deci
 | [0034](0034-parser-leve-pdf-docx.md) | Parser leve de PDF e DOCX sem modelos de layout | Aceito | — |
 | [0035](0035-publicacao-pypi-suspensa.md) | Publicação no PyPI suspensa | Aceito | — |
 | [0036](0036-resposta-a-mensagens-sociais.md) | Resposta a mensagens sociais | Aceito | — |
+| [0037](0037-exclusao-de-base-de-conhecimento.md) | Exclusão de uma base de conhecimento | Aceito | — |
 
 ## Modelo
 
