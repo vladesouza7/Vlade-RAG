@@ -41,6 +41,8 @@ A prova técnica da tarefa 6.0 (`scripts/spikes/lightrag_spike.py`) rodou com o 
 - **Grafo implementado no projeto:** controle total e RLS, mas reescreve a extração, a deduplicação de entidades e os modos de consulta que o LightRAG já tem.
 - **`PGGraphStorage` com Apache AGE:** o próprio LightRAG marca esse armazenamento como obsoleto. Ele exige uma imagem PostgreSQL com AGE.
 
+- **sqlite-vec ou outro armazenamento em SQLite:** o LightRAG 1.5.8 não oferece essa opção. Os armazenamentos de vetor dele são Faiss, NanoVectorDB, Milvus, Qdrant, Mongo, OpenSearch e `PGVectorStorage`. Um armazenamento em SQLite exige código próprio para as quatro interfaces do LightRAG (KV, vetor, grafo e status de documento). Esse código teria de acompanhar cada versão do LightRAG. O grafo fica só no PostgreSQL com pgvector, como o resto do projeto (ADR-0004). O `QdrantVectorDBStorage` do LightRAG existe, mas o adapter não o usa. Trocar os vetores do grafo para o Qdrant pede uma decisão nova.
+
 ## Consequências
 
 - O isolamento do grafo depende do código: o LightRAG separa os dados por uma coluna `workspace`, sem a segunda barreira do RLS. A base separada e o papel separado limitam o alcance de um erro. Um teste automatizado verifica o isolamento pela API, pelo MCP e direto no adapter.

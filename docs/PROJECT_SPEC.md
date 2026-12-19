@@ -67,6 +67,8 @@ O framework troca componentes por configuração: provedor de LLM, modelo de emb
 | UC-13 | Acrescentar um adapter por plugin | Desenvolvedor integrador, Contribuidor | Entry point Python |
 | UC-14 | Monitorar o sistema | Operador | Grafana, Arize Phoenix |
 | UC-15 | Apagar uma base de conhecimento | Administrador de tenant | API |
+| UC-16 | Explorar o grafo de conhecimento | Desenvolvedor integrador, Agente de IA | API, MCP |
+| UC-17 | Ler, gravar e sintetizar páginas da wiki OKF | Administrador de tenant, Agente de IA | API, MCP |
 
 ## 5. Requisitos funcionais
 
@@ -151,6 +153,13 @@ O framework troca componentes por configuração: provedor de LLM, modelo de emb
 | RF-71 | O sistema deve calcular faithfulness, answer relevancy, context precision e context recall com RAGAS. |
 | RF-72 | Cada relatório de avaliação deve registrar a configuração completa usada. |
 | RF-73 | A CI deve falhar se uma métrica de recuperação cai mais que o limite configurado. |
+
+### 5.9. Conhecimento estruturado
+
+| ID | Requisito |
+|---|---|
+| RF-80 | O sistema pode indexar um grafo de conhecimento por base com o LightRAG, desligado por padrão (ADR-0032). A API deve oferecer busca no grafo e reindexação do grafo, e a reindexação deve pedir confirmação. |
+| RF-81 | O sistema pode guardar páginas da wiki no formato OKF v0.2 por base (ADR-0033). A API deve listar, ler, gravar, validar (`lint`) e sintetizar páginas. A síntese deve gerar citações das fontes. |
 
 ## 6. Requisitos não funcionais
 

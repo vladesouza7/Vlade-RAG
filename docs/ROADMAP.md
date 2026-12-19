@@ -1,6 +1,6 @@
 # Vlade-RAG — Roadmap
 
-> Versão 1.1 — 2026-11-26
+> Versão 1.2 — 2026-12-19
 > Fonte: seção 20 do [`VLADE-RAG.md`](../VLADE-RAG.md). Requisitos: [`PROJECT_SPEC.md`](PROJECT_SPEC.md).
 
 ---
@@ -22,7 +22,7 @@
 | 3 | Qualidade | `0.3.0` | Em andamento. Tarefas 3.2, 3.3 e 3.6 implementadas em 2026-11-20. A linha de base da fase 1 está em `evals/reports/` (Recall@10 de 1,00 e MRR de 0,786). A tarefa 3.1 está implementada: o reranker por API está medido, e o adapter local está pronto sem medida do modelo real. Com o reranker, o Recall@1 sobe de 0,70 para 0,95 e a pergunta 20 passa para a posição 1. Fuzzy, reescrita, multi-query e HyDE não melhoram o resultado com o reranker ligado no `legal-ptbr`. O `legal-ptbr-v2` (150 documentos, 109 perguntas) tira o reranker do teto: com `mongodb/rerank-2.5`, o MRR é 0,959. No v2, o fuzzy e o HyDE melhoram a busca sem reranker e não mudam nada com ele (L12). A tarefa 3.10 está parcial: nenhuma meta de latência de busca foi cumprida nesta máquina (ADR-0020, proposto). A tarefa 3.4 está concluída em 2026-11-21: com 102 mil chunks, o retriever `bm25` leva 60 ms de p95, e o `tsvector` leva 6,813 s. A tarefa 3.5 está concluída em 2026-11-21: o motor LangGraph dá a mesma resposta do pipeline linear com as arestas desligadas. A tarefa 3.9 está concluída em 2026-11-21: a CI roda o gate de qualidade. As tarefas 3.7 (RAGAS) e 3.8 (Arize Phoenix no lugar do Langfuse) estão concluídas em 2026-11-21. O critério de aceite está cumprido com o `legal-ptbr` e o `legal-ptbr-v2`. No `legal-ptbr-v2`, o Recall@10 sobe de 0,979 para 1,000 e a faithfulness de 0,904 para 0,934. Falta a parte restante da tarefa 3.10 |
 | 4 | Operação | `0.4.0` | Concluída em 2026-11-23. Tarefas 4.1 a 4.7 integradas em `homolog`. A reindexação com carga passou sem falha de consulta e sem mistura de espaços. Os cinco dashboards mostraram dados reais e os oito alertas dispararam em testes provocados na CI. A versão `0.4.0` está no CHANGELOG e a tag `v0.4.0` marca o release |
 | 5 | Extensões | `1.0.0` | Em andamento. O projeto concluiu as tarefas 5.1 a 5.5 em 2026-11-23 e a 5.7 em 2026-11-24. O adapter Qdrant fica no extra `qdrant`, com o pgvector como padrão e referência. Os conectores de sites, Google Drive e bancos SQL implementam `DocumentSource`. O endpoint e o flow `sync_source` ligam os conectores à ingestão. O cache semântico fica opt-in sobre o cache existente. OIDC/OAuth 2.1 fica opt-in na API e no MCP, sem mudar os casos de uso. O site de documentação usa MkDocs e publica os documentos da pasta `docs`. A tarefa 5.6 está suspensa por decisão do mantenedor. Em 2026-11-26, o mantenedor aprovou as tarefas 5.8 a 5.26, em quatro níveis de prioridade. As tarefas P0 e P1 bloqueiam o release `1.0.0`. A tarefa 5.8 terminou em 2026-11-26 com o ADR-0020 aceito e as metas de RNF-01, RNF-02 e RNF-04 ajustadas. A tarefa 5.9 terminou em 2026-11-26 com o ADR-0035. A publicação no PyPI não bloqueia o release |
-| 6 | Conhecimento estruturado | `1.1.0` | Em andamento. A prova técnica do LightRAG (6.0) passou em 2026-11-25 nos seis itens (ADR-0032). As tarefas 6.1 a 6.7 estão implementadas: port `GraphIndex`, adapter LightRAG no extra `graph`, job `graph_index`, retriever `graph`, rota da API, ferramenta MCP `vlade_search_graph` e base `vlade_graph` no Compose. As tarefas 6.10 e 6.12 estão implementadas em 2026-11-25 (ADR-0033): OKF v0.2 e LLM-Wiki, com módulo de parser, port `WikiStore`, casos de uso, rotas e ferramentas MCP. Faltam a avaliação com um provedor remoto (6.8), a persona por base (6.9) e o parser bíblico e EPUB (6.11) |
+| 6 | Conhecimento estruturado | `1.1.0` | Em andamento. A prova técnica do LightRAG (6.0) passou em 2026-11-25 nos seis itens (ADR-0032). As tarefas 6.1 a 6.7 estão implementadas: port `GraphIndex`, adapter LightRAG no extra `graph`, job `graph_index`, retriever `graph`, rota da API, ferramenta MCP `vlade_search_graph` e base `vlade_graph` no Compose. As tarefas 6.10 e 6.12 estão implementadas em 2026-11-25 (ADR-0033): OKF v0.2 e LLM-Wiki, com módulo de parser, port `WikiStore`, casos de uso, rotas e ferramentas MCP. Entre 2026-11-30 e 2026-12-18, a fase ganhou entregas fora das tarefas numeradas. Elas são: parsers leves de PDF e DOCX (ADR-0034), resposta a mensagens sociais (ADR-0036) e exclusão de uma base inteira (ADR-0037). A interface web DocMind (ADR-0038, pasta `frontend/`) também entrou e substituiu o app de teste em Streamlit. Faltam a avaliação com um provedor remoto (6.8), a persona por base (6.9) e o parser bíblico e EPUB (6.11) |
 
 ## 3. Dependências entre fases
 
@@ -314,13 +314,23 @@ Objetivo: perguntas que comparam autores, conceitos ou eventos espalhados por mu
 | 6.9 | Persona por base (`generation.instructions`) | Pendente |
 | 6.10 | Front matter OKF v0.2 como metadados do documento | ADR-0033 · Concluída em 2026-11-25: módulo `vlade_rag.okf` no extra `okf`, com parser, escritor e verificação de conformidade. O parser de Markdown lê os campos OKF com o prefixo `okf_`. Corrigido em 2026-11-30: a ingestão grava esses campos nos metadados dos trechos, que os filtros de busca usam, e usa o `title` do frontmatter como título do documento. O teste `test_okf_frontmatter_reaches_title_and_chunk_metadata` cobre a API com memória e com PostgreSQL |
 | 6.11 | Parser bíblico (livro, capítulo, versículo) e parser EPUB | Pendente |
-| 6.12 | LLM-Wiki: páginas OKF geradas por base, `index.md`, `log.md`, `lint` e ferramentas MCP de leitura e escrita | ADR-0033 · Concluída em 2026-11-25: port `WikiStore`, adapters de arquivos e memória, casos de uso de leitura, escrita, exclusão, geração e lint, rotas na API e quatro ferramentas MCP. Só aparece quando o servidor configura `VLADE_WIKI__ENABLED=true`. Corrigido em 2026-12-04: a síntese lê `VLADE_WIKI__MAX_SOURCES`, o lint não marca como órfã a página única de uma wiki nova, e o `log.md` agrupa as entradas do mesmo dia. O app `examples/chat-streamlit` usa a wiki, o filtro OKF e a busca no grafo |
+| 6.12 | LLM-Wiki: páginas OKF geradas por base, `index.md`, `log.md`, `lint` e ferramentas MCP de leitura e escrita | ADR-0033 · Concluída em 2026-11-25: port `WikiStore`, adapters de arquivos e memória, casos de uso de leitura, escrita, exclusão, geração e lint, rotas na API e quatro ferramentas MCP. Só aparece quando o servidor configura `VLADE_WIKI__ENABLED=true`. Corrigido em 2026-12-04: a síntese lê `VLADE_WIKI__MAX_SOURCES`, o lint não marca como órfã a página única de uma wiki nova, e o `log.md` agrupa as entradas do mesmo dia. A interface web DocMind (ADR-0038) usa a wiki, o filtro OKF e a busca no grafo. Ela substituiu o app `examples/chat-streamlit`, removido |
 
 **Critérios de aceite:**
 
 - O teste de isolamento do grafo passa pela API, pelo MCP e direto no adapter.
 - Num dataset de perguntas comparativas, o retriever `graph` melhora o Recall@10 ou a faithfulness em relação à busca híbrida sem grafo.
 - Um documento apagado some do grafo e da busca.
+
+**Entregas fora das tarefas numeradas (2026-11-30 a 2026-12-18):**
+
+| Entrega | ADR | Resumo |
+|---|---|---|
+| Parser leve de PDF e DOCX | ADR-0034 | `PypdfParser` e `DocxParser` no extra `lite-parsers`. O Docling continua opcional |
+| Resposta a mensagens sociais | ADR-0036 | `AnswerQuery` responde a cumprimentos, agradecimentos e elogios sem busca e sem citação. A opção `generation.social_replies` liga o comportamento |
+| Exclusão de uma base | ADR-0037 | `DELETE /v1/knowledge-bases/{kb}`, com prévia, `?confirm=true` e papel `admin` |
+| Rotas `GET /v1/me` e `GET /v1/knowledge-bases/{kb}/documents` | — | Papéis da credencial e lista de documentos da base |
+| Interface web DocMind | ADR-0038 | Serviço `docmind` do Compose (perfil `docmind`). Telas Perguntar, Documentos, Buscar trechos, Wiki, Grafo e Configurações |
 
 **Resultado parcial (2026-11-25):** as tarefas 6.10 e 6.12 entregaram o bundle OKF v0.2 e a wiki persistente. Os testes de unidade cobrem parser, escritor, metadados de Markdown, isolamento por tenant, lint e atualização de `index.md` e `log.md`. A wiki usa o modelo de geração da base e grava citações ligadas aos chunks de origem. Faltam a medição com provedor remoto e a decisão sobre revisão humana antes da publicação.
 

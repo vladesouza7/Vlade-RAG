@@ -1,16 +1,27 @@
 # Guia de implantação
 
-Este guia descreve como implantar o Vlade-RAG com Docker Compose. Ele cobre a instalação inicial, a verificação, a operação diária e a atualização.
+Este guia descreve como implantar o Vlade-RAG com Docker Compose ou com Podman. Ele cobre a instalação inicial, a verificação, a operação diária e a atualização.
 
 ## Pré-requisitos
 
-- Docker Engine 24 ou mais recente, com o plugin Compose.
+- Docker Engine 24 ou mais recente, com o plugin Compose. Como alternativa, Podman rootless (veja a seção "Podman rootless").
 - Docker com 8 GB de memória livre para o perfil `prod`. O perfil `dev` precisa de 3 GB.
 - Acesso ao repositório e um arquivo `.env` na raiz.
 - Uma chave de cada provedor de LLM e embeddings que a instalação usa. O modo local com Ollama não precisa de chave.
 - Portas livres no host. O Compose publica as portas em `127.0.0.1`.
 
-O arquivo do Compose fica em `deploy/compose/docker-compose.yml`. Execute os comandos abaixo na raiz do repositório.
+O arquivo do Compose fica em `deploy/compose/docker-compose.yml`. O arquivo `compose.yaml`, na raiz, inclui esse arquivo. Execute os comandos abaixo na raiz do repositório.
+
+### Podman rootless
+
+O Compose do projeto também roda sobre o Podman rootless. Siga estes passos:
+
+1. Ative o socket do Podman do seu usuário: `systemctl --user enable --now podman.socket`.
+2. Aponte o cliente do Compose para o socket: `export DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock`.
+3. Gere as imagens no formato Docker, para o `HEALTHCHECK` do `Dockerfile` valer. Exemplo: `podman build --format docker -f deploy/docker/Dockerfile -t vlade-rag:dev .`.
+4. Suba o perfil `dev` com `docker compose --profile dev up -d`, que usa o socket do Podman.
+
+Os serviços `alloy` e `cadvisor` leem o socket e os diretórios do Docker. Use o perfil `dev` no Podman. O Compose valida os três perfis (`dev`, `staging` e `prod`) sobre o socket do Podman. O projeto só subiu o perfil `dev` no Podman.
 
 ## Variáveis de ambiente
 
@@ -30,7 +41,13 @@ cp .env.example .env
 | `VLADE_OTEL__ENABLED` | Liga traces e métricas. Use `true` em `prod` |
 | `VLADE_OTEL__ENDPOINT` | Use `http://alloy:4318` no Compose |
 | `GRAFANA_ADMIN_PASSWORD` | Senha do administrador do Grafana |
-| `VLADE_PROVIDERS__*` | Chaves e URLs dos provedores |
+| `VLADE_PROVIDERS__*`, `OPENROUTER_API_KEY`, `OPENCODE_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_BASE_URL` | Chaves e URLs dos provedores. O Compose traduz os nomes curtos para `VLADE_PROVIDERS__*` |
+| `VLADE_DEFAULT_KB_CONFIG` | Configuração padrão das bases novas, em JSON |
+| `VLADE_VECTOR_INDEX__BACKEND` e `VLADE_VECTOR_INDEX__QDRANT__*` | Trocam o pgvector pelo Qdrant (ADR-0004). Suba o perfil `qdrant` |
+| `VLADE_OBJECT_STORAGE__BACKEND` e `S3_*` | Escolhem o armazenamento de objetos: `filesystem` (volume `objects`) ou `s3` (ADR-0006) |
+| `VLADE_CACHE__URL` | URL do Valkey. O Compose usa `redis://valkey:6379/0`. Vazio mantém o cache no processo |
+| `POSTGRES_DOCKERFILE` e `POSTGRES_IMAGE` | Trocam a imagem do PostgreSQL pela imagem com `pg_search` (retriever bm25, ADR-0022) |
+| `DOCMIND_SECRET_KEY`, `DOCMIND_COOKIE_SECURE`, `VLADE_DOCMIND_BIND`, `VLADE_DOCMIND_HOST_PORT`, `DOCMIND_GRAPH_*` | Configuram o DocMind, a interface web (ADR-0038). Defina `DOCMIND_SECRET_KEY` com 16 caracteres ou mais |
 | `VLADE_SOURCES__ALLOWED_DOMAINS` | Domínios permitidos para `https://` e para o conector de sites (ADR-0028) |
 | `VLADE_SOURCES__WEB__SEEDS`, `VLADE_SOURCES__GOOGLE_DRIVE__ACCESS_TOKEN`, `VLADE_SOURCES__SQL__URL` | Ligam os conectores de origem (ADR-0029) |
 | `VLADE_CACHE__SEMANTIC__*` | Ligam e ajustam o cache semântico de consultas (ADR-0030) |
@@ -43,9 +60,16 @@ Gere senhas e pepper com um gerador aleatório. Nunca use os valores do `.env.ex
 
 | Perfil | Serviços | Uso |
 |---|---|---|
-| `dev` | API com worker, PostgreSQL, Valkey e RustFS opcional | Desenvolvimento |
-| `staging` | API, worker, MCP e o Alloy para backends externos | Homologação |
-| `prod` | API, worker, MCP, pilha LGTM e exporters | Produção |
+| `dev` | API com worker, PostgreSQL e Valkey (e o serviço `migrate`, que roda uma vez) | Desenvolvimento |
+| `staging` | API, worker, MCP, RustFS e o Alloy para backends externos | Homologação |
+| `prod` | API, worker, MCP, RustFS, pilha LGTM e exporters | Produção |
+| `s3` | RustFS | Opcional. Some ao `dev` para usar o armazenamento S3 local |
+| `qdrant` | Qdrant | Opcional. Índice vetorial alternativo |
+| `docmind` | DocMind, a interface web (porta 8088) | Opcional. Some ao `dev`, `staging` ou `prod` |
+| `phoenix` | Arize Phoenix (porta 6006) | Opcional. Traces de IA (ADR-0026) |
+| `ollama` | Ollama | Opcional. Modelos locais |
+
+Os perfis opcionais se somam a um perfil de ambiente. Exemplo: `docker compose --profile dev --profile docmind up -d`.
 
 O perfil `prod` sobe o Alloy, o Prometheus, o Loki, o Tempo, o Grafana e os exporters de infraestrutura. O perfil `staging` sobe só o Alloy entre os serviços de observabilidade.
 
@@ -149,11 +173,11 @@ O Kestra roda os flows de ingestão, reindexação, avaliação e backup. Os arq
 4. Confira `/health/ready` e os dashboards.
 5. Se o release mudou embeddings ou chunking, faça uma reindexação. Use `POST /v1/knowledge-bases/{kb}/reindex` com `confirm`. A busca continua durante a reindexação.
 
-O Compose mantém os volumes `pgdata`, `objects`, `graphdata`, `wikidata`, `prometheusdata`, `lokidata`, `tempodata` e `grafanadata`. Não use `down --volumes` em produção.
+O Compose mantém os volumes `pgdata`, `objects`, `graphdata`, `wikidata`, `s3data`, `qdrantdata`, `phoenix`, `ollama`, `alloydata`, `prometheusdata`, `lokidata`, `tempodata` e `grafanadata`. Não use `down --volumes` em produção.
 
 ## Backup e restauração
 
-O flow `backup` do Kestra copia o banco e os objetos. Guarde as cópias fora do host. O flow não copia o volume `wikidata`. Se a LLM-Wiki está ligada, copie esse volume também. O `.env` contém senhas, mas não faz parte do backup do banco. Guarde-o em um cofre separado.
+O flow `backup` do Kestra copia a base `vlade` e os objetos. Guarde as cópias fora do host. O flow não copia a base `vlade_graph`, nem os volumes `graphdata` e `wikidata`. Se o grafo ou a LLM-Wiki estão ligados, copie essas bases e esses volumes também. Se você usa o Qdrant, copie o volume `qdrantdata`. O `.env` contém senhas, mas não faz parte do backup do banco. Guarde-o em um cofre separado.
 
 Para restaurar, pare a API e o worker. Restaure o PostgreSQL e o bucket de objetos. Depois suba os serviços e rode `vlade-rag db upgrade`. Confira a saúde e uma busca em cada base.
 

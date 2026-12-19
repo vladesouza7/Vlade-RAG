@@ -297,5 +297,5 @@ Se a base tem o grafo ligado, o worker cria depois o job `graph_index`. Esse job
 ## 5. Como manter os diagramas
 
 - Atualize este documento quando um contêiner, um componente ou uma relação muda. Atualize o diagrama e a tabela juntos.
-- Mantenha os nomes iguais aos do `ARCHITECTURE.md` e do `docker-compose.yml`.
+- Mantenha os nomes iguais aos do `ARCHITECTURE.md` e do `deploy/compose/docker-compose.yml`.
 - Para ver um diagrama antes do commit, rode `uv run mkdocs serve` e abra a página, ou cole o bloco no [Mermaid Live Editor](https://mermaid.live/).
