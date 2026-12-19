@@ -29,6 +29,8 @@
          Motor Rust (vlade-rag-core): chamado pelos adapters de CPU
 ```
 
+Os diagramas do modelo C4 (contexto, contêineres, componentes e o fluxo de envio de um documento) estão em [`ARCHITECTURE-C4.md`](ARCHITECTURE-C4.md).
+
 A dependência aponta sempre para dentro: interfaces → orquestração → casos de uso → domínio. Os adapters implementam os ports do domínio. O ponto de composição (`vlade_rag.core.registry`) liga os adapters aos casos de uso.
 
 ## 2. Pacotes e distribuição
