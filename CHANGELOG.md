@@ -54,6 +54,7 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 ### Alterado
 
 - O app `examples/chat-streamlit` explica a falha de ingestão de um arquivo. Antes, o app mostrava o erro técnico do job em inglês, por exemplo `failed, ollama is unreachable: ConnectError(...)`. Agora, o app diz em qual etapa o processamento parou, qual é a causa provável e o que o usuário deve fazer. O erro original continua no fim da mensagem, como detalhe técnico. O módulo `vlade_chat/messages.py` traduz os códigos `unavailable`, `invalid_argument`, `rate_limited`, `quota_exceeded`, `forbidden` e `conflict`, e os erros HTTP 401, 402, 429 e 5xx dos provedores.
+- O flow `backup` do Kestra copia o bucket de objetos com `aws s3 sync` (imagem `amazon/aws-cli:2`). Antes, o flow usava `mc mirror` (imagem `minio/mc`), de um projeto arquivado. O flow passa a ler a variável `vlade_object_endpoint` e os segredos `VLADE_OBJECT_S3_ACCESS_KEY` e `VLADE_OBJECT_S3_SECRET_KEY`. As variáveis `vlade_backup_source_alias` e `vlade_backup_target_alias` saem de uso.
 - Publicação no PyPI suspensa (fase 5, tarefa 5.9, ADR-0035). O projeto não publica pacotes no PyPI nesta versão. As distribuições continuam disponíveis nos artefatos da CI e no repositório. O segundo critério de aceite da fase 5 e a meta RNF-09 ficam suspensos.
 
 ### Removido
