@@ -21,6 +21,9 @@ target/
 .env.*
 !.env.example
 
+# Local Compose overrides (ports, providers of one machine)
+docker-compose.override.yaml
+
 # Editors and OS
 .idea/
 .vscode/
