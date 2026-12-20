@@ -3,6 +3,7 @@
 - Status: Aceito
 - Data: 2026-11-25
 - Revisão: 2026-12-08 (decisões 10 a 13)
+- Revisão: 2026-12-20 (decisão 14)
 
 ## Contexto
 
@@ -34,6 +35,7 @@ A prova técnica da tarefa 6.0 (`scripts/spikes/lightrag_spike.py`) rodou com o 
 11. Uma extração nova entra no grafo antes de a extração antiga sair. Cada versão tem uma geração (coluna `generation` da tabela `vlade_graph_versions`). Na geração 0, o id do documento no LightRAG é o id da versão. A partir da geração 1, o id é `<versão>:<geração>`. Um job `graph_index` de uma versão que já está no grafo extrai a geração seguinte, troca o mapa de trechos e só então apaga a geração anterior. Uma versão nova apaga as versões antigas só depois da própria extração. Se o provedor falhar, o grafo continua como estava. Antes de extrair, o adapter apaga o cache de respostas da geração anterior. Assim, o modelo lê os trechos de novo, mesmo quando o prompt não mudou.
 12. A busca do grafo (`SearchGraph`) junta numa só entidade os nomes que só diferem em maiúsculas, acentos, hífens, espaços, pontos ou artigo inicial. Por exemplo, "Barba Azul", "Barba-Azul" e "O Barba-Azul" viram uma entidade. O nome mantido é o nome com mais relações na resposta. A junção muda só a resposta, e o grafo gravado não muda. O LightRAG reconstrói uma entidade a partir do cache depois de uma exclusão, e essa reconstrução desfaria uma junção gravada.
 13. Com `?confirm=true`, a rota `POST /v1/knowledge-bases/{kb}/graph/reindex` devolve os ids dos jobs criados (`job_ids`). O cliente acompanha cada job com `GET /v1/jobs/{id}`.
+14. A busca continua sem o grafo quando o provedor do grafo falha (`ProviderUnavailable`) e outro retriever da base respondeu. A lista do grafo fica vazia, e a fusão usa as outras listas. O cache de busca e o cache semântico não guardam esse resultado parcial. Assim, a consulta seguinte chama o grafo de novo. O contador `vlade_retriever_skipped_total` conta cada lista ignorada. Uma base que usa só o retriever `graph` continua com a falha. Outra falha do grafo também continua com a falha.
 
 ## Alternativas avaliadas
 

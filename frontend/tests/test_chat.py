@@ -193,6 +193,43 @@ def test_stream_error_event_gets_a_friendly_message(
     assert error["message"].startswith("O servidor não respondeu como esperado")
 
 
+def test_provider_down_before_the_stream_names_the_provider(
+    signed_in: TestClient, fake: FakeApi, kb: dict[str, Any]
+) -> None:
+    @fake.route("POST", QUERY)
+    def query(request: httpx2.Request, m: re.Match[str]) -> httpx2.Response:
+        detail = 'LightRAG query failed: coarena returned HTTP 503: {"error":"maintenance_mode"}'
+        return problem(503, detail, "unavailable")
+
+    res = signed_in.post("/f/vendas/chat/stream", json={"question": "Prazo?"}, headers=FETCH)
+    assert res.status_code == 503
+    message = res.json()["error"]
+    assert message.startswith("O provedor de IA coarena está fora do ar (HTTP 503)")
+
+
+@pytest.mark.parametrize(
+    ("detail", "expected"),
+    [
+        ("openrouter returned HTTP 402: no credits", "A conta do provedor openrouter está sem"),
+        ("openrouter returned HTTP 429: slow down", "O provedor openrouter limitou"),
+        ("openrouter returned HTTP 401: bad key", "O provedor openrouter recusou a chave"),
+        ("ollama is unreachable: ConnectError()", "A pasta usa o Ollama"),
+        ("coarena is unreachable: timeout", "O servidor não conseguiu falar com o provedor"),
+    ],
+)
+def test_stream_provider_errors_are_explained(
+    signed_in: TestClient, fake: FakeApi, kb: dict[str, Any], detail: str, expected: str
+) -> None:
+    @fake.route("POST", QUERY)
+    def query(request: httpx2.Request, m: re.Match[str]) -> httpx2.Response:
+        body = sse("error", {"code": "unavailable", "message": detail})
+        return httpx2.Response(200, content=body, headers={"content-type": "text/event-stream"})
+
+    res = signed_in.post("/f/vendas/chat/stream", json={"question": "Prazo?"}, headers=FETCH)
+    events = [parse_event(b) for b in res.text.split("\n\n") if b.strip()]
+    assert json.loads(events[-1][1])["message"].startswith(expected)
+
+
 def test_stream_broken_midway_ends_with_an_error_event(
     signed_in: TestClient, fake: FakeApi, kb: dict[str, Any]
 ) -> None:

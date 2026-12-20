@@ -1368,6 +1368,7 @@ O texto da pergunta (`input.value`), da resposta (`output.value`) e dos chunks (
 | `vlade_ingestion_jobs_total` | contador | `kind`, `status` |
 | `vlade_ingestion_queue_depth` | gauge | `kind` |
 | `vlade_retrieval_results` | histograma | `retriever` |
+| `vlade_retriever_skipped_total` | contador | `retriever`. Listas que a busca ignorou porque o provedor falhou (ADR-0032, decisão 14) |
 | `vlade_answers_grounded_total` | contador | `grounded` |
 | `vlade_answers_social_total` | contador | nenhum. Respostas a mensagens sociais (ADR-0036), fora de `vlade_answers_grounded_total` |
 | `vlade_eval_metric` | gauge | `metric`, `dataset` |

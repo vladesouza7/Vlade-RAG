@@ -12,6 +12,8 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 
 ### Corrigido
 
+- Uma falha do provedor do grafo derrubava a consulta inteira, embora a busca vetorial e a busca léxica funcionassem. Agora a busca continua sem o grafo e não guarda o resultado parcial em cache (ADR-0032, decisão 14). O contador `vlade_retriever_skipped_total` mostra cada lista ignorada.
+- O DocMind mostrava "O servidor não respondeu como esperado" quando um provedor de modelo falhava. Agora a mensagem diz o nome do provedor e a causa: provedor fora do ar, chave recusada, conta sem saldo, limite de requisições ou falta de conexão.
 - A indexação do grafo falhava com os embeddings padrão (`openai/text-embedding-3-small`, 1536 dimensões): a tabela de relações do LightRAG chegava a 71 bytes, acima do limite de 63 do PostgreSQL. Agora o adapter encurta o nome do modelo e termina o nome com um hash. Um nome que já cabe em 62 bytes não muda, e as bases existentes mantêm as tabelas.
 - Uma resposta vazia do modelo virava "Não encontrei essa informação nas fontes disponíveis", mesmo quando a busca achava as fontes. Isso acontece com um modelo com raciocínio que gasta todos os `max_output_tokens` antes de responder, por exemplo numa rota de `openrouter/free`. Agora `POST /v1/knowledge-bases/{kb}/query` e `vlade_query` devolvem `unavailable` (HTTP 503, `retryable`), e a mensagem mostra o limite atual.
 - A síntese de páginas da wiki gravava uma página sem corpo quando o modelo devolvia um texto vazio. Isso acontece com rotas gratuitas, como `openrouter/free`. A página anterior era perdida. Agora `POST /v1/knowledge-bases/{kb}/wiki/synthesize` e `vlade_wiki_synthesize` devolvem `unavailable` (HTTP 503, `retryable`) e não mudam a página.

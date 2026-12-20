@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+import re
+
 from docmind.rag import RagError
+
+# The API names the provider that failed (vlade_rag.integrations.external.http), sometimes after
+# a prefix such as "LightRAG query failed: ": "<provider> is unreachable: ..." or
+# "<provider> returned HTTP <status>: ...".
+PROVIDER_FAILURE = re.compile(r"([\w.-]+) (?:is unreachable|returned HTTP (\d{3}))")
 
 WIKI_OFF = (
     "O servidor não tem a LLM-Wiki ligada. Defina VLADE_WIKI__ENABLED=true no .env do servidor e "
@@ -54,6 +61,43 @@ def feature_error(e: BaseException) -> str | None:
     return None
 
 
+def provider_error(message: str) -> str | None:
+    """Message of a failed model provider (LLM or embeddings). None: no provider in the text."""
+    m = PROVIDER_FAILURE.search(message)
+    if m is None:
+        return None
+    provider, http = m.group(1), int(m.group(2)) if m.group(2) else None
+    if http is None:
+        if provider == "ollama":
+            return (
+                "A pasta usa o Ollama, que roda os modelos no próprio servidor, e ele não "
+                "respondeu. Inicie o Ollama ou use uma pasta com um provedor remoto."
+            )
+        return (
+            f"O servidor não conseguiu falar com o provedor {provider}. Verifique a conexão do "
+            "servidor com a internet e tente de novo."
+        )
+    if http in (401, 403):
+        return (
+            f"O provedor {provider} recusou a chave de API (HTTP {http}). Verifique a chave no "
+            ".env do servidor."
+        )
+    if http == 402:
+        return (
+            f"A conta do provedor {provider} está sem saldo (HTTP 402). Adicione créditos e "
+            "tente de novo."
+        )
+    if http == 429:
+        return (
+            f"O provedor {provider} limitou as requisições (HTTP 429). Espere alguns minutos e "
+            "tente de novo."
+        )
+    return (
+        f"O provedor de IA {provider} está fora do ar (HTTP {http}). O problema é do provedor. "
+        "Espere alguns minutos e tente de novo, ou use uma pasta com outro provedor."
+    )
+
+
 def friendly(e: BaseException) -> str:
     """Plain-language message of an error."""
     known = feature_error(e)
@@ -82,6 +126,8 @@ def friendly(e: BaseException) -> str:
             case 429:
                 return "Muitas solicitações seguidas. Aguarde um instante e tente de novo."
         if e.status >= 500:
-            return "O servidor não respondeu como esperado. Tente novamente em instantes."
+            return provider_error(e.message) or (
+                "O servidor não respondeu como esperado. Tente novamente em instantes."
+            )
         return e.message
     return str(e) or "Algo deu errado."
