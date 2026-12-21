@@ -16,6 +16,7 @@ from vlade_rag.core.domain import (
 )
 from vlade_rag.generation.providers.ollama import OllamaEmbeddingProvider, OllamaLLM
 from vlade_rag.generation.providers.openai_compatible import (
+    ModelCatalog,
     OpenAICompatibleEmbeddingProvider,
     OpenAICompatibleLLM,
 )
@@ -125,6 +126,63 @@ async def test_openai_compatible_chat_stream() -> None:
     deltas = [d async for d in llm.stream(MESSAGES, PARAMS)]
     assert "".join(d.text for d in deltas) == "ok"
     assert deltas[-1].usage == TokenUsage(5, 2)
+
+
+MODELS = {
+    "data": [
+        {"id": "plain", "supported_parameters": ["temperature", "max_tokens"]},
+        {"id": "thinker", "supported_parameters": ["temperature", "reasoning"]},
+        {"id": "unlisted-parameters"},
+    ]
+}
+
+
+async def test_reasoning_goes_only_to_models_that_accept_it() -> None:
+    """OpenRouter passes "reasoning" on to a model without it, and its output can break."""
+    calls = {"models": 0}
+    sent: dict[str, object] = {}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/models":
+            calls["models"] += 1
+            return httpx2.Response(200, json=MODELS)
+        body = json.loads(request.content)
+        sent[body["model"]] = body.get("reasoning")
+        if body["stream"]:
+            return httpx2.Response(200, content=b"data: [DONE]\n\n")
+        return httpx2.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    http = client(handler)
+    catalog = ModelCatalog(http)
+    llm = OpenAICompatibleLLM(http, "openrouter", {"enabled": False}, catalog)
+    for model in ("plain", "thinker", "unlisted-parameters", "not-in-the-list"):
+        params = GenerationParams(model=model, temperature=0.1, max_output_tokens=50)
+        await llm.generate(MESSAGES, params)
+    plain = GenerationParams(model="plain", temperature=0.1, max_output_tokens=50)
+    _ = [d async for d in llm.stream(MESSAGES, plain)]
+    assert sent == {
+        "plain": None,
+        "thinker": {"enabled": False},
+        "unlisted-parameters": {"enabled": False},
+        "not-in-the-list": {"enabled": False},
+    }
+    assert calls["models"] == 1  # read once
+
+
+async def test_model_catalog_tries_again_after_a_failure() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx2.Response(404, text="no list")
+        return httpx2.Response(200, json=MODELS)
+
+    catalog = ModelCatalog(client(handler, retries=0))
+    assert await catalog.accepts("plain", "reasoning") is None
+    assert await catalog.accepts("plain", "reasoning") is False
+    assert await catalog.accepts("thinker", "reasoning") is True
+    assert calls["n"] == 2
 
 
 async def test_retries_then_succeeds() -> None:
