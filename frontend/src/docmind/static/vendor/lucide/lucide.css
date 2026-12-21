@@ -1,5 +1,5 @@
 /* Lucide 1.94.0 (https://lucide.dev), ISC License: see LICENSE.
-   A subset with the 108 icons DocMind uses, built by scripts/build_icons.py (make icons).
+   A subset with the 107 icons DocMind uses, built by scripts/build_icons.py (make icons).
    Do not edit. */
 @font-face {
   font-family: "lucide";
@@ -47,7 +47,6 @@
 .li-feather::before { content: "\e0be"; }
 .li-file::before { content: "\e0c0"; }
 .li-file-code::before { content: "\e0c3"; }
-.li-file-search::before { content: "\e0cb"; }
 .li-file-spreadsheet::before { content: "\e326"; }
 .li-file-text::before { content: "\e0cc"; }
 .li-file-type::before { content: "\e329"; }

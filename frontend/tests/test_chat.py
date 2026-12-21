@@ -312,7 +312,7 @@ def test_retry_returns_the_first_grounded_answer(
 
     @fake.route("POST", SEARCH)
     def search(request: httpx2.Request, m: re.Match[str]) -> httpx2.Response:
-        assert json.loads(request.content)["top_k"] == 5
+        assert json.loads(request.content)["top_k"] == 1
         return httpx2.Response(200, json={"results": [hit(1, 0.9, "Livro")], "trace_id": None})
 
     @fake.route("POST", QUERY)
@@ -328,18 +328,19 @@ def test_retry_returns_the_first_grounded_answer(
     assert res.status_code == 200
     out = res.json()
     assert out["answer"]["grounded"] is True and out["answer"]["citations"] == CITATIONS
-    assert out["related"] == []
+    assert "related" not in out
     assert all("Quem?" in q for q in questions)
     assert any("(documento: Livro)" in q for q in questions)
 
 
-def test_retry_without_a_grounded_answer_returns_related_chunks(
+def test_retry_without_a_grounded_answer_returns_no_chunks(
     signed_in: TestClient, fake: FakeApi, kb: dict[str, Any]
 ) -> None:
+    """Chunks that do not answer the question only confuse: "not found" comes alone."""
+
     @fake.route("POST", SEARCH)
     def search(request: httpx2.Request, m: re.Match[str]) -> httpx2.Response:
-        hits = [hit(1, 1.0), hit(2, 0.7), hit(3, 0.5), hit(4, 0.95), hit(5, 0.9)]
-        return httpx2.Response(200, json={"results": hits, "trace_id": None})
+        return httpx2.Response(200, json={"results": [hit(1, 1.0)], "trace_id": None})
 
     @fake.route("POST", QUERY)
     def query(request: httpx2.Request, m: re.Match[str]) -> httpx2.Response:
@@ -348,10 +349,7 @@ def test_retry_without_a_grounded_answer_returns_related_chunks(
         return httpx2.Response(200, json={**DONE, "grounded": False, "citations": []})
 
     out = signed_in.post("/f/vendas/chat/retry", json={"question": "Quem?"}, headers=FETCH).json()
-    assert out["answer"] is None
-    # At least 60 % of the best score, at most 3, without the metadata.
-    assert [h["chunk_id"] for h in out["related"]] == ["c1", "c2", "c4"]
-    assert "metadata" not in out["related"][0]
+    assert out == {"answer": None}
 
 
 def test_retry_401_ends_the_session(

@@ -12,6 +12,7 @@ Este arquivo registra as mudanças relevantes de cada versão. O formato segue o
 
 ### Corrigido
 
+- No DocMind, uma resposta sem fontes mostrava "Não encontrei essa informação nas fontes disponíveis" e, abaixo, a lista "Trechos que parecem tratar do assunto". Esses trechos não respondiam à pergunta e confundiam o leitor. Agora a resposta "não encontrei" aparece sem trechos. A rota `POST /f/{slug}/chat/retry` não devolve mais o campo `related`.
 - No DocMind, a resposta do chat aparecia como uma lista de palavras soltas, com uma palavra por parágrafo. A causa estava no modelo, não no DocMind. Com `VLADE_PROVIDERS__OPENROUTER__THINK=false`, o servidor envia `reasoning` ao OpenRouter. O OpenRouter repassa o campo também a um modelo sem raciocínio. Com o `qwen/qwen3-235b-a22b-2507` no provedor DeepInfra, o modelo então escrevia uma linha em branco depois de cada palavra. Agora o servidor lê uma vez a lista `GET /models` do OpenRouter. Ele envia `reasoning` só a um modelo que aceita esse parâmetro ou que a lista não mostra.
 - Uma falha do provedor do grafo derrubava a consulta inteira, embora a busca vetorial e a busca léxica funcionassem. Agora a busca continua sem o grafo e não guarda o resultado parcial em cache (ADR-0032, decisão 14). O contador `vlade_retriever_skipped_total` mostra cada lista ignorada.
 - O DocMind mostrava "O servidor não respondeu como esperado" quando um provedor de modelo falhava. Agora a mensagem diz o nome do provedor e a causa: provedor fora do ar, chave recusada, conta sem saldo, limite de requisições ou falta de conexão.

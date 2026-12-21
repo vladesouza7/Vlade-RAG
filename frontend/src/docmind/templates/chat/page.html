@@ -138,24 +138,6 @@
                   </div>
                 </template>
 
-                <template x-if="m.related && m.related.length > 0">
-                  <div class="sources">
-                    <div class="sources-title">{{ ui.icon('file-search') }}Trechos que parecem tratar do assunto</div>
-                    <div class="related-list">
-                      <template x-for="h in m.related" :key="h.chunk_id">
-                        <article class="related">
-                          <div class="related-head">
-                            {{ ui.icon('file-text') }}
-                            <b class="truncate" x-text="nameOf(h.document_id, h.document_title)"></b>
-                            <span class="muted" x-show="h.page != null" x-text="'· pág. ' + h.page"></span>
-                          </div>
-                          <p x-text="DocMind.cleanText(h.text.length > 420 ? h.text.slice(0, 420) + '…' : h.text)"></p>
-                        </article>
-                      </template>
-                    </div>
-                  </div>
-                </template>
-
                 <template x-if="m.citations && m.citations.length > 0 && !busyLast(i)">
                   <div class="sources">
                     <div class="sources-title">{{ ui.icon('book-open') }}Fontes</div>

@@ -34,12 +34,6 @@
   .source-card small { display: none; }
   .source-num { display: grid; place-items: center; width: 1.375rem; height: 1.375rem; flex-shrink: 0; border-radius: 50%; background: var(--brand-soft); color: var(--brand-text); font-size: 0.6875rem; font-weight: 700; }
   .source-card.flash { animation: flash 1.4s ease; }
-  .related-list { display: flex; flex-direction: column; gap: 0.5rem; }
-  .related { padding: 0.875rem 1rem; border: 1px solid var(--border); border-left: 3px solid var(--brand); border-radius: var(--r); background: var(--surface); }
-  .related-head { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; min-width: 0; }
-  .related-head i { color: var(--brand-text); }
-  .related-head b { color: var(--heading); }
-  .related p { margin-top: 0.5rem; font-size: 0.875rem; line-height: 1.65; color: var(--text); white-space: pre-wrap; }
 
   .msg-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 0.125rem; margin-top: -0.25rem; color: var(--muted); font-size: 0.75rem; }
   .msg-tools .btn { color: var(--muted); }

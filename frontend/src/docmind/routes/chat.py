@@ -6,9 +6,9 @@ key of the session: the key never goes to the browser.
 
 - ``POST /f/{slug}/chat/stream`` re-encodes the Server-Sent Events of the API (delta, replace,
   citations, done, error). The text of an ``error`` event becomes the plain-language message.
-- ``POST /f/{slug}/chat/retry`` is the second chance of an answer without sources: the related
-  chunks and the question asked again in other words, at the same time; the first answer with
-  sources wins.
+- ``POST /f/{slug}/chat/retry`` is the second chance of an answer without sources: the question
+  asked again in other words, at the same time; the first answer with sources wins. Without one,
+  the browser keeps the "not found" text and shows no chunks.
 - ``GET /f/{slug}/chat/documents`` lists the documents for "Fontes da resposta".
 
 A JSON route answers ``{"error": "..."}`` with the status of the API on failure. A 401 ends the
@@ -255,17 +255,19 @@ def search_hit(hit: JSON) -> JSON:
     }
 
 
-async def related_hits(rag: Rag, slug: str, question: str, filters: JSON | None) -> list[JSON]:
-    """Up to 3 chunks close to the best one (score at least 60 % of it)."""
+async def top_document_title(
+    rag: Rag, slug: str, question: str, filters: JSON | None
+) -> str | None:
+    """The document title of the best chunk for the question, or None."""
     try:
-        out = await rag.search(slug, question, 5, None, filters)
+        out = await rag.search(slug, question, 1, None, filters)
     except RagError as e:
         if e.status == 401:
             raise
-        return []
-    hits = [search_hit(h) for h in out.get("results") or []]
-    best = hits[0]["score"] if hits else 0
-    return [h for h in hits if h["score"] >= best * 0.6][:3]
+        return None
+    hits = out.get("results") or []
+    title = hits[0].get("document_title") if hits else None
+    return str(title) if title else None
 
 
 async def first_grounded(rag: Rag, slug: str, body: JSON, questions: list[str]) -> JSON | None:
@@ -301,7 +303,8 @@ async def retry(request: Request, slug: str) -> Response:
     body = query_body(raw)
     if isinstance(body, str):
         return bad_request(body)
-    related = await related_hits(rag, slug, body["question"], body["filters"])
-    top_title = related[0]["document_title"] if related else None
+    # Without a grounded answer, no chunks either: chunks that do not answer the question only
+    # confuse the reader under "Não encontrei essa informação".
+    top_title = await top_document_title(rag, slug, body["question"], body["filters"])
     answer = await first_grounded(rag, slug, body, rephrasings(body["question"], top_title))
-    return JSONResponse({"answer": answer, "related": [] if answer else related})
+    return JSONResponse({"answer": answer})

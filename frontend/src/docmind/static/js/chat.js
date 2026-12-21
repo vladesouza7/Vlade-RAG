@@ -687,7 +687,7 @@
               if (!final) throw new Error('A resposta foi interrompida antes de terminar.')
               if (final.grounded !== false || final.prompt_name === SOCIAL_PROMPT) return
               // Second chance: the question in other words, all at once on the server; the first
-              // answer with sources wins. Without one, the related chunks are shown.
+              // answer with sources wins. Without one, the first answer stays, with no chunks.
               patch(function (m) {
                 return { retrying: true, firstAnswer: m.text, text: '', citations: undefined, grounded: undefined }
               })
@@ -706,7 +706,6 @@
                       retrying: false,
                       text: m.firstAnswer || 'Não encontrei essa informação nas fontes disponíveis.',
                       grounded: false,
-                      related: out.related || [],
                     }
                   })
                 })
