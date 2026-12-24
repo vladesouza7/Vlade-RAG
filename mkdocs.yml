@@ -61,6 +61,7 @@ nav:
       - adr/0036-resposta-a-mensagens-sociais.md
       - adr/0037-exclusao-de-base-de-conhecimento.md
       - adr/0038-interface-web-docmind-htmx.md
+      - adr/0039-ligar-o-grafo-numa-base-existente.md
   - Operação:
       - operacao/README.md
       - operacao/implantacao.md
