@@ -4,5 +4,14 @@
 .pytest_cache
 .ruff_cache
 tests
-.env
-.env.*
+
+# Secrets: keep keys, passwords and tokens out of the build context.
+**/.env
+**/.env.*
+**/*.env
+**/.streamlit/secrets.toml
+**/secrets
+**/*.pem
+**/*.key
+**/*.bak
+**/*.bak-*

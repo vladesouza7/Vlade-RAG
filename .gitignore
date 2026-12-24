@@ -16,10 +16,32 @@ site/
 # Rust
 target/
 
-# Environment
+# Environment and secrets: never commit keys, passwords or tokens.
 .env
 .env.*
+*.env
+.envrc
 !.env.example
+secrets/
+*.secret
+*.secrets
+credentials.json
+.netrc
+.pgpass
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ecdsa*
+id_ed25519*
+
+# Backups and leftovers (copies of .env or compose files can carry keys)
+*.bak
+*.bak-*
+*.orig
+*.rej
+*~
 
 # Editors and OS
 .idea/
@@ -29,5 +51,10 @@ target/
 # Claude Code local settings
 .claude/settings.local.json
 
-# Deploy local (Podman rootless)
-deploy/compose/docker-compose.resolved.yml
+# Local deploy: resolved compose files hold the values of .env in clear text.
+*.resolved.yml
+*.resolved.yaml
+docker-compose.override.yml
+docker-compose.override.yaml
+compose.override.yml
+compose.override.yaml

@@ -5,11 +5,42 @@
 target
 dist
 build
-.env
-.env.*
 .pytest_cache
 .mypy_cache
 .ruff_cache
 docs
 evals
 tests
+
+# Secrets: keep keys, passwords and tokens out of the build context.
+**/.env
+**/.env.*
+**/*.env
+**/.envrc
+**/secrets
+**/*.secret
+**/*.secrets
+**/credentials.json
+**/.netrc
+**/.pgpass
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/id_rsa*
+**/id_ecdsa*
+**/id_ed25519*
+
+# Local deploy files and backups (they can carry the values of .env)
+deploy/compose
+**/*.resolved.yml
+**/*.resolved.yaml
+**/*.bak
+**/*.bak-*
+**/*.orig
+**/*.rej
+**/*.patch
+
+# Local tooling
+.claude
+.github
