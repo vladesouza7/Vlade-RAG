@@ -21,24 +21,28 @@ Design:
 
 LightRAG reads its PostgreSQL connection from process environment variables (``POSTGRES_*``).
 The adapter sets them from ``VLADE_GRAPH__DATABASE_URL`` once, when it starts.
+
+LightRAG also calls ``load_dotenv(".env")`` when it is imported, which copies the ``.env`` of
+the working directory into ``os.environ``. The adapter imports LightRAG with that call turned off:
+the Vlade-RAG settings configure LightRAG, and a stray ``.env`` must not change them.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib
 import logging
 import os
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from typing import Any
+from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
 import asyncpg
 import numpy as np
-from lightrag import LightRAG, QueryParam
-from lightrag.utils import EmbeddingFunc
 
 from vlade_rag.core.config.settings import GraphSettings
 from vlade_rag.core.domain import (
@@ -58,6 +62,20 @@ from vlade_rag.core.ports import (
     GraphSearchResult,
     LLMProvider,
 )
+
+
+def _skip_dotenv(*_args: object, **_kwargs: object) -> bool:
+    return False
+
+
+# Each LightRAG module calls ``load_dotenv`` once, when it is imported, so the patch only has to
+# cover the imports (see the module docstring). LightRAG imports its storage module later, when
+# the first instance starts; importing it here puts it in ``sys.modules`` already.
+with patch("dotenv.load_dotenv", _skip_dotenv):
+    from lightrag import LightRAG, QueryParam
+    from lightrag.utils import EmbeddingFunc
+
+    importlib.import_module("lightrag.kg.postgres_impl")
 
 logger = logging.getLogger(__name__)
 
