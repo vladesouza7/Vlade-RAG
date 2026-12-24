@@ -11,8 +11,17 @@ ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "mkdocs.yml"
 
 
+class _MkDocsLoader(yaml.SafeLoader):
+    """Safe loader that reads MkDocs ``!!python/name:`` tags as plain strings, without imports."""
+
+
+_MkDocsLoader.add_multi_constructor(
+    "tag:yaml.org,2002:python/name:", lambda _loader, suffix, _node: suffix
+)
+
+
 def config() -> dict[str, Any]:
-    data = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    data = yaml.load(CONFIG.read_text(encoding="utf-8"), Loader=_MkDocsLoader)  # noqa: S506
     assert isinstance(data, dict)
     return data
 
