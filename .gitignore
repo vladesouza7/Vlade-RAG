@@ -51,7 +51,8 @@ id_ed25519*
 # Claude Code local settings
 .claude/settings.local.json
 
-# Local deploy: resolved compose files hold the values of .env in clear text.
+# Local deploy: resolved compose files hold the values of .env in clear text, and
+# override files hold the ports and providers of one machine.
 *.resolved.yml
 *.resolved.yaml
 docker-compose.override.yml

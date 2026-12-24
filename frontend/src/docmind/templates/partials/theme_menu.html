@@ -1,0 +1,16 @@
+{#- Theme menu of the topbar (Alpine only: the theme is a preference of this browser). -#}
+<div class="menu-wrap" x-data="menu" @click.outside="close()" @keydown.escape.stop="close()">
+  <button type="button" class="icon-btn" aria-haspopup="menu" :aria-expanded="String(open)" @click="toggle()" title="Alterar tema"
+          :aria-label="'Tema: ' + { light: 'Claro', dark: 'Escuro', system: 'Automático' }[$store.prefs.mode] + '. Alterar tema'">
+    <i class="li-monitor" :class="{ 'li-sun': $store.prefs.mode === 'light', 'li-moon': $store.prefs.mode === 'dark', 'li-monitor': $store.prefs.mode === 'system' }" aria-hidden="true"></i>
+  </button>
+  <div class="menu" role="menu" x-show="open" x-cloak x-transition.opacity.duration.100ms>
+    {% for value, label, icon in [('light', 'Claro', 'sun'), ('dark', 'Escuro', 'moon'), ('system', 'Automático', 'monitor')] %}
+    <button type="button" class="menu-item" role="menuitemradio" :aria-checked="String($store.prefs.mode === '{{ value }}')"
+            @click="$store.prefs.setMode('{{ value }}'); close()">
+      <i class="li-{{ icon }}" aria-hidden="true"></i>{{ label }}
+      <i class="li-check end" x-show="$store.prefs.mode === '{{ value }}'" aria-hidden="true"></i>
+    </button>
+    {% endfor %}
+  </div>
+</div>

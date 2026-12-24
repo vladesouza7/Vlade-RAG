@@ -1,0 +1,44 @@
+{#- One document. Context: slug, d (routes/docs.py row_view), can_delete. A row in progress polls
+    its own fragment every 2 s (the browser adds ?job=<id> when it knows the job, see docs.js);
+    the fragment of a finished row has no trigger, so the polling stops. -#}
+{% import "macros.html" as ui %}
+{% set base = '/f/' ~ quote(slug) ~ '/docs' %}
+{% set row_url = base ~ '/' ~ d.id ~ '/row' %}
+<li class="doc" id="doc-{{ d.id }}" data-doc-row data-slug="{{ slug }}" data-id="{{ d.id }}" data-url="{{ row_url }}"
+    x-data='docRow({{ d.alpine|tojson }})' x-show="shown(id, title, state)"
+    {% if d.poll %}hx-get="{{ row_url }}?poll=1{% if d.job %}&amp;job={{ d.job }}{% endif %}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}
+    @htmx:before-request="if ($event.target === $el && renaming) $event.preventDefault()">
+  <div class="file-ico {{ d.kind.cls }}">{{ ui.icon(d.kind.icon) }}</div>
+  <template x-if="renaming">
+    <form class="doc-rename" @submit.prevent="saveRename()">
+      <label class="rename-field">
+        <span class="sr-only">Novo nome</span>
+        <input x-model="base" maxlength="200" x-init="$nextTick(() => { $el.focus(); $el.select() })" @keydown.escape.stop="renaming = false">
+        <span class="rename-ext" x-show="ext" x-text="ext"></span>
+      </label>
+      <button type="submit" class="icon-btn sm" aria-label="Salvar nome" title="Salvar" :disabled="!base.trim()">{{ ui.icon('check') }}</button>
+      <button type="button" class="icon-btn sm" aria-label="Cancelar" title="Cancelar" @click="renaming = false">{{ ui.icon('x') }}</button>
+    </form>
+  </template>
+  <button type="button" class="doc-main" x-show="!renaming" hx-get="{{ base }}/{{ d.id }}" hx-target="#modal"
+          title="Abrir {{ d.title }}" :title="'Abrir ' + name()">
+    <span class="doc-name truncate" x-text="name()">{{ d.title }}</span>
+    <span class="doc-meta" x-text="meta()">{{ d.alpine.label }} · {{ d.alpine.date }}</span>
+    {% if d.error %}<span class="small danger-text"{% if d.technical %} title="{{ d.technical }}"{% endif %}>{{ d.error }}</span>{% endif %}
+    {% if d.technical %}<span class="small muted mono">Detalhe técnico: {{ d.technical }}</span>{% endif %}
+  </button>
+  <span class="status {{ d.status.tone }}">
+    {% if d.status.spin %}{{ ui.icon('loader-circle', 'spin') }}{% else %}<span class="dot"></span>{% endif %}
+    {{ d.status.label }}
+  </span>
+  <div class="doc-actions">
+    <button type="button" class="icon-btn sm" hx-get="{{ base }}/{{ d.id }}" hx-target="#modal"
+            aria-label="Abrir {{ d.title }}" :aria-label="'Abrir ' + name()" title="Abrir">{{ ui.icon('eye') }}</button>
+    <button type="button" class="icon-btn sm" @click="startRename()"
+            aria-label="Renomear {{ d.title }}" :aria-label="'Renomear ' + name()" title="Renomear">{{ ui.icon('pencil') }}</button>
+    {% if can_delete %}
+    <button type="button" class="icon-btn sm danger" hx-get="{{ base }}/{{ d.id }}/delete" hx-target="#modal"
+            aria-label="Excluir {{ d.title }}" :aria-label="'Excluir ' + name()" title="Excluir">{{ ui.icon('trash-2') }}</button>
+    {% endif %}
+  </div>
+</li>

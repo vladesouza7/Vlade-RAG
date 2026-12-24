@@ -1,0 +1,15 @@
+{#- Result of the check of the wiki, for #wiki-lint. Context: report (pages, links, problems),
+    problems (the messages in Portuguese). -#}
+{% import "macros.html" as ui %}
+<div class="alert {{ 'warning' if problems else 'success' }}" role="status">
+  {{ ui.icon('triangle-alert' if problems else 'circle-check') }}
+  <div class="grow">
+    <b>{{ report.pages|plural('página', 'páginas') }}, {{ report.links|plural('link', 'links') }}.</b>
+    {% if problems %}
+    <ul class="lint-list">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
+    {% else %}
+    Nenhum problema: links, páginas órfãs, páginas vencidas e arquivos index.md e log.md estão em ordem.
+    {% endif %}
+  </div>
+  <button type="button" class="icon-btn sm" aria-label="Fechar" @click="$el.closest('.alert').remove()">{{ ui.icon('x') }}</button>
+</div>

@@ -29,6 +29,8 @@
          Motor Rust (vlade-rag-core): chamado pelos adapters de CPU
 ```
 
+Os diagramas do modelo C4 (contexto, contêineres, componentes e o fluxo de envio de um documento) estão em [`ARCHITECTURE-C4.md`](ARCHITECTURE-C4.md).
+
 A dependência aponta sempre para dentro: interfaces → orquestração → casos de uso → domínio. Os adapters implementam os ports do domínio. O ponto de composição (`vlade_rag.core.registry`) liga os adapters aos casos de uso.
 
 ## 2. Pacotes e distribuição
@@ -40,7 +42,7 @@ O projeto publica duas distribuições (ADR-0003):
 | `vlade-rag` | Núcleo Python, ports, casos de uso, adapters, interfaces | `hatchling`, wheel Python puro | MIT |
 | `vlade-rag-core` | Motor Rust com binding PyO3 | `maturin`, wheels `abi3` por plataforma | MIT |
 
-Extras de `vlade-rag` disponíveis na fase 1:
+Extras de `vlade-rag` disponíveis:
 
 | Extra | Instala |
 |---|---|
@@ -63,9 +65,11 @@ Extras de `vlade-rag` disponíveis na fase 1:
 | `graph` | `lightrag-hku` (fase 6, MIT). Grafo de conhecimento com LightRAG (ADR-0032). Fica fora do extra `server` e entra na imagem Docker |
 | `sql` | `sqlalchemy[asyncio]` e `aiosqlite` (fase 5, MIT). Conector de banco externo (ADR-0029). Outros drivers ficam a cargo do operador |
 | `oidc` | `pyjwt[crypto]` (fase 5, MIT/Apache-2.0). Verificação de tokens OIDC na API e no MCP (ADR-0031) |
+| `okf` | `pyyaml` (fase 6, MIT). Lê e grava o frontmatter das páginas da LLM-Wiki (ADR-0033). Entra no extra `server` |
+| `docs` | `mkdocs` e `mkdocs-material`. Geram o site de documentação (tarefa 5.7). Ficam fora do extra `server` |
 | `server` | `native`, `api`, `cli`, `postgres`, `ollama`, `openai`, `otel`, `cache`, `mcp`, `s3`, `okf`, `lite-parsers` |
 
-O Gemini usa o endpoint compatível com a API da OpenAI e não precisa de extra. O extra `all` fica previsto para a fase 5, tarefa 5.6.
+O Gemini usa o endpoint compatível com a API da OpenAI e não precisa de extra. O projeto não define o extra `all`: ele dependia da publicação no PyPI (tarefa 5.6), que está suspensa (ADR-0035).
 
 Os parsers de texto, Markdown e HTML não precisam de extra. Eles usam só a biblioteca padrão. Para PDF e DOCX, o bootstrap usa o Docling quando ele está instalado. Sem o Docling, ele usa os parsers do extra `lite-parsers` (ADR-0034).
 
@@ -288,6 +292,7 @@ class KnowledgeRepository(Protocol):
     async def get_chunks(self, ctx: TenantContext, chunk_ids: Sequence[UUID]) -> list[Chunk]: ...
     async def publish_version(self, ctx: TenantContext, version_id: UUID) -> None: ...
     async def delete_document(self, ctx: TenantContext, document_id: UUID) -> DeletionReport: ...
+    async def delete_knowledge_base(self, ctx: TenantContext, kb_id: UUID, *, dry_run: bool) -> KnowledgeBaseDeletionReport: ...  # ADR-0037
 
 class VectorIndex(Protocol):
     async def ensure_space(self, ctx: TenantContext, space: EmbeddingSpace) -> None: ...
@@ -398,6 +403,7 @@ Os casos de uso ficam em `vlade_rag.core.application`. Cada caso de uso é uma c
 | `GetIngestionStatus` | `reader` | `job_id` | `IngestionJob` com etapas |
 | `GetDocument` | `reader` | base, `document_id`, incluir texto | `Document` e texto opcional |
 | `DeleteDocument` | `admin` | base, `document_id`, `confirm` | prévia ou `DeletionReport` |
+| `DeleteKnowledgeBase` | `admin` | base, `confirm` | prévia ou `KnowledgeBaseDeletionReport`. Recusa uma base com job ativo (ADR-0037) |
 | `Search` | `reader` | `Query`, `top_k`, reranking | lista de `ScoredChunk` |
 | `AnswerQuery` | `reader` | `Query`, parâmetros de geração | `Answer` ou fluxo de `AnswerDelta` |
 | `ReindexKnowledgeBase` | `admin` | base, modo, modelo novo, `confirm` | prévia ou `IngestionJob` |
@@ -444,7 +450,7 @@ CREATE TABLE principals (
   id          uuid PRIMARY KEY,
   tenant_id   uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   name        text NOT NULL,
-  kind        text NOT NULL,                      -- user, service, agent
+  kind        text NOT NULL DEFAULT 'service',    -- user, service, agent
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 
@@ -467,11 +473,14 @@ CREATE TABLE embedding_spaces (
   provider    text NOT NULL,
   model       text NOT NULL,
   dimension   int  NOT NULL CHECK (dimension BETWEEN 1 AND 4000),
-  distance    text NOT NULL DEFAULT 'cosine',
+  distance    text NOT NULL DEFAULT 'cosine' CHECK (distance IN ('cosine', 'dot', 'l2')),
   version     int  NOT NULL,
-  status      text NOT NULL DEFAULT 'building',   -- building, active, retired
-  created_at  timestamptz NOT NULL DEFAULT now()
+  status      text NOT NULL DEFAULT 'active'      -- building, active, retired
+              CHECK (status IN ('building', 'active', 'retired')),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  retired_at  timestamptz                         -- migração 0004: base da limpeza de espaços
 );
+CREATE INDEX embedding_spaces_cleanup_idx ON embedding_spaces (status, retired_at, created_at);
 
 CREATE TABLE knowledge_bases (
   id                        uuid PRIMARY KEY,
@@ -502,6 +511,7 @@ CREATE TABLE documents (
   updated_at         timestamptz NOT NULL DEFAULT now(),
   UNIQUE (knowledge_base_id, external_id)
 );
+CREATE INDEX documents_kb_idx ON documents (knowledge_base_id);
 
 CREATE TABLE document_versions (
   id           uuid PRIMARY KEY,
@@ -511,11 +521,14 @@ CREATE TABLE document_versions (
   content_hash text NOT NULL,
   storage_key  text NOT NULL,
   size_bytes   bigint NOT NULL,
-  status       text NOT NULL,                      -- indexing, published, superseded, failed
+  status       text NOT NULL DEFAULT 'indexing'    -- indexing, published, superseded, failed
+               CHECK (status IN ('indexing', 'published', 'superseded', 'failed')),
   created_at   timestamptz NOT NULL DEFAULT now(),
   published_at timestamptz,
+  superseded_at timestamptz,                       -- migração 0004
   UNIQUE (document_id, version)
 );
+CREATE INDEX document_versions_superseded_idx ON document_versions (status, superseded_at);
 
 ALTER TABLE documents
   ADD FOREIGN KEY (current_version_id) REFERENCES document_versions(id) ON DELETE SET NULL;
@@ -542,6 +555,7 @@ CREATE TABLE chunks (
 CREATE INDEX chunks_tsv_idx       ON chunks USING gin (tsv);
 CREATE INDEX chunks_kb_pub_idx    ON chunks (knowledge_base_id) WHERE is_published;
 CREATE INDEX chunks_version_idx   ON chunks (document_version_id);
+CREATE INDEX chunks_document_idx  ON chunks (document_id);
 CREATE INDEX chunks_metadata_idx  ON chunks USING gin (metadata jsonb_path_ops);
 -- Índice trigram (migração 0002): a função vlade_ensure_trigram_index() cria o índice na primeira
 -- busca fuzzy do processo. Nenhuma base paga o índice antes disso (ADR-0019).
@@ -573,9 +587,10 @@ CREATE TABLE ingestion_jobs (
   id                uuid PRIMARY KEY,
   tenant_id         uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   knowledge_base_id uuid REFERENCES knowledge_bases(id) ON DELETE CASCADE,
-  kind              text NOT NULL,                 -- ingest, reindex, evaluation, sync
-  status            text NOT NULL,                 -- pending, running, succeeded, failed, cancelled
-  requested_by      uuid REFERENCES principals(id) ON DELETE SET NULL,
+  kind              text NOT NULL,                 -- ingest, reindex, evaluation, sync, graph_index
+  status            text NOT NULL                  -- pending, running, succeeded, failed, cancelled
+                    CHECK (status IN ('pending', 'running', 'succeeded', 'failed', 'cancelled')),
+  requested_by      uuid,
   input             jsonb NOT NULL,
   result            jsonb,
   error             jsonb,
@@ -587,6 +602,10 @@ CREATE TABLE ingestion_jobs (
   finished_at       timestamptz
 );
 CREATE INDEX ingestion_jobs_queue_idx ON ingestion_jobs (created_at) WHERE status = 'pending';
+CREATE INDEX ingestion_jobs_running_idx ON ingestion_jobs (locked_until) WHERE status = 'running';
+-- Migração 0004: uma só reindexação ativa por base. O índice fecha a janela entre find_active e enqueue.
+CREATE UNIQUE INDEX ingestion_jobs_one_active_reindex_idx ON ingestion_jobs (knowledge_base_id)
+  WHERE kind = 'reindex' AND status IN ('pending', 'running') AND knowledge_base_id IS NOT NULL;
 
 CREATE TABLE ingestion_steps (
   id          uuid PRIMARY KEY,
@@ -600,6 +619,8 @@ CREATE TABLE ingestion_steps (
   started_at  timestamptz,
   finished_at timestamptz
 );
+-- Migração 0004: os passos são por documento. Uma reindexação completa grava um passo por documento.
+CREATE UNIQUE INDEX ingestion_steps_job_name_doc_idx ON ingestion_steps (job_id, name, document_id);
 
 CREATE TABLE query_logs (
   id                uuid PRIMARY KEY,
@@ -686,7 +707,7 @@ Papéis do banco:
 | `vlade_owner` | Dono das tabelas. Usado só pelas migrações | Não se aplica ao dono superusuário |
 | `vlade_app_group` | Grupo sem login com os privilégios da aplicação | Aplica |
 | Papel de login da aplicação | Usuário de `VLADE_DATABASE__URL`. Membro de `vlade_app_group`. A migração cria o papel | Aplica |
-| `vlade_definer` | Dono das funções `SECURITY DEFINER`. Sem login | Política própria em `api_keys`, `tenants` e `ingestion_jobs` |
+| `vlade_definer` | Dono das funções `SECURITY DEFINER`. Sem login | Política própria em `api_keys`, `tenants` e `ingestion_jobs`, e leitura de `chunks` (migração 0003) |
 
 Funções `SECURITY DEFINER` (ADR-0016):
 
@@ -698,12 +719,30 @@ Funções `SECURITY DEFINER` (ADR-0016):
 | `vlade_heartbeat_job(job, worker, lease)` | Renova o prazo do job |
 | `vlade_requeue_expired_jobs(max_attempts)` | Devolve à fila os jobs com prazo vencido |
 | `vlade_ensure_space_index(space, dimension, distance)` | Cria o índice HNSW parcial de um espaço. O dono é o dono da tabela |
+| `vlade_drop_space_index(space, tenant)` | Apaga o índice HNSW de um espaço, depois de conferir o tenant (migração 0004) |
+| `vlade_pending_job_count(kind)` | Conta os jobs pendentes de todos os tenants, para a métrica de profundidade da fila (migração 0005) |
+| `vlade_ensure_trigram_index()` | Cria o índice trigram na primeira busca fuzzy (migração 0002, ADR-0019) |
+| `vlade_ensure_bm25_index()` | Cria a extensão `pg_search` e o índice BM25 na primeira busca bm25 (migração 0003, ADR-0022) |
+| `vlade_bm25_search(kb, query, field, limit, filter)` | Busca BM25 numa base do tenant de `app.tenant_id`. O dono é `vlade_definer` (migração 0003) |
+| `vlade_metadata_matches(metadata, filter)` | Aplica um filtro de metadados em JSON. Usada por `vlade_bm25_search` (migração 0003) |
 
 O adapter de banco abre cada transação com `set_config('app.tenant_id', '<uuid>', true)`. Se a sessão não tem `app.tenant_id`, a política devolve zero linhas. O adapter também filtra por `tenant_id` em cada consulta. O RLS é a segunda barreira.
 
 ### 7.5. Migrações
 
 As migrações são arquivos SQL numerados em `packages/python/vlade_rag/knowledge/postgres/migrations/` (ADR-0016). O comando `vlade-rag db upgrade` aplica as migrações com a credencial `VLADE_DATABASE__OWNER_URL` e registra cada arquivo na tabela `vlade_schema_migrations`. Depois, o comando cria ou atualiza o papel de login da aplicação com o usuário e a senha de `VLADE_DATABASE__URL`. Uma migração nunca apaga dados sem uma etapa anterior de cópia.
+
+Migrações atuais:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `0001_initial.sql` | Extensões, papéis, configurações de busca, tabelas, RLS e funções `SECURITY DEFINER` |
+| `0002_trigram_index.sql` | Função que cria o índice trigram sob demanda (ADR-0019) |
+| `0003_bm25.sql` | Funções do retriever bm25 e política de leitura de `chunks` para `vlade_definer` (ADR-0022) |
+| `0004_ops_maintenance.sql` | Colunas `retired_at` e `superseded_at`, passos por documento, índice de uma reindexação ativa por base e função que apaga o índice de um espaço (ADR-0027) |
+| `0005_queue_depth.sql` | Função que conta os jobs pendentes de todos os tenants |
+
+O grafo de conhecimento (ADR-0032) não usa estas migrações. O LightRAG cria as próprias tabelas na base `vlade_graph`, separada da principal.
 
 ### 7.6. Imagem PostgreSQL
 
@@ -762,7 +801,7 @@ O módulo `vlade_rag.native` importa `vlade_rag_core`. Se o import falha, o mód
 
 ### 9.1. Configuração do processo
 
-A configuração do processo vem de variáveis de ambiente com o prefixo `VLADE_`. O separador de níveis é `__`. Um arquivo YAML opcional (`VLADE_CONFIG_FILE`) define os valores padrão. A variável de ambiente vence o arquivo.
+A configuração do processo vem de variáveis de ambiente com o prefixo `VLADE_`. O separador de níveis é `__`. O projeto não lê arquivo de configuração: só as variáveis de ambiente (e o arquivo `.env`, que o Compose lê) definem os valores. A classe `Settings`, em `vlade_rag/core/config/settings.py`, valida e documenta cada campo.
 
 ```bash
 VLADE_DATABASE__URL=postgresql://vlade_app:***@postgres:5432/vlade
@@ -809,21 +848,45 @@ VLADE_VECTOR_INDEX__QDRANT__API_KEY=***
 VLADE_VECTOR_INDEX__QDRANT__COLLECTION_PREFIX=vlade_
 VLADE_LIMITS__RATE_PER_KEY_PER_MINUTE=600        # 0 desliga o limite
 VLADE_LIMITS__RATE_PER_TENANT_PER_MINUTE=3000    # 0 desliga o limite
+VLADE_LIMITS__MAX_UPLOAD_BYTES=52428800
+VLADE_LIMITS__MAX_QUERY_CHARS=4000
+VLADE_LIMITS__MAX_TOP_K=50
+VLADE_LIMITS__JOB_MAX_ATTEMPTS=3
+VLADE_LIMITS__STORE_QUERY_TEXT=false             # true grava perguntas, respostas e chunks no log e nos traces (dados pessoais)
 VLADE_PROVIDERS__OLLAMA__BASE_URL=http://ollama:11434
 VLADE_PROVIDERS__OLLAMA__THINK=false
 VLADE_PROVIDERS__OPENAI__API_KEY=***
 VLADE_PROVIDERS__OPENROUTER__API_KEY=***
-VLADE_PROVIDERS__OPENROUTER__THINK=false          # envia "reasoning": {"enabled": false}. Sem valor, o modelo decide
+VLADE_PROVIDERS__OPENROUTER__THINK=false          # envia "reasoning": {"enabled": false} só aos modelos que aceitam o campo (lista GET /models). Sem valor, o modelo decide
 VLADE_PROVIDERS__OPENCODE__API_KEY=***                 # OpenCode Zen, https://opencode.ai/zen/v1
 VLADE_PROVIDERS__GEMINI__API_KEY=***                   # Gemini, pelo endpoint compatível com a API da OpenAI
 VLADE_PROVIDERS__GEMINI__EMBEDDING_DIMENSIONS=false    # true envia "dimensions" nos embeddings (não confirmado pelo Google)
+VLADE_PROVIDERS__OPENAI__EMBEDDING_DIMENSIONS=false    # campo de cada provedor compatível (openai, openrouter, opencode, gemini e compatible)
+VLADE_PROVIDERS__LOCAL_MODELS__DEVICE=                 # reranker local (extra local-models). Vazio: CUDA, MPS ou CPU
+VLADE_PROVIDERS__RETRIES=3
 VLADE_PROVIDERS__COMPATIBLE__GROQ__BASE_URL=https://api.groq.com/openai/v1   # qualquer API compatível
 VLADE_PROVIDERS__COMPATIBLE__GROQ__API_KEY=***
 VLADE_DEFAULT_KB_CONFIG={"embeddings": {"provider": "openrouter", ...}}      # padrão das bases novas
+VLADE_API__HOST=127.0.0.1
+VLADE_API__PORT=8000
 VLADE_API__EMBEDDED_WORKER=true
 VLADE_WORKER__CONCURRENCY=2
+VLADE_WORKER__POLL_INTERVAL=1.0
+VLADE_WORKER__LEASE_SECONDS=600
 VLADE_OTEL__ENABLED=true
 VLADE_OTEL__ENDPOINT=http://alloy:4318
+VLADE_OTEL__METRICS=true                         # false: só traces (Arize Phoenix não recebe métricas)
+VLADE_OTEL__PROJECT=vlade-rag                    # projeto dos traces no Phoenix
+VLADE_GRAPH__DATABASE_URL=postgresql://vlade_graph:***@postgres:5432/vlade_graph   # base separada do grafo (ADR-0032). Vazio: nenhuma base liga o grafo
+VLADE_GRAPH__WORKING_DIR=./data/graph            # âncora de configuração do LightRAG: persista o diretório
+VLADE_GRAPH__MAX_INSTANCES=16
+VLADE_GRAPH__MAX_CONNECTIONS=10
+VLADE_GRAPH__LLM_MAX_ASYNC=4
+VLADE_WIKI__ENABLED=false                        # LLM-Wiki (ADR-0033). Exige o extra okf
+VLADE_WIKI__ROOT=./data/wiki                     # páginas em <root>/<tenant>/<base>
+VLADE_WIKI__MAX_SOURCES=8
+VLADE_LOG_LEVEL=INFO                             # DEBUG, INFO, WARNING ou ERROR
+VLADE_ENVIRONMENT=dev                            # dev, staging ou prod
 ```
 
 ### 9.2. Configuração da base de conhecimento
@@ -1069,7 +1132,7 @@ O grafo de conhecimento usa o LightRAG (ADR-0032). Ele é opcional no servidor e
 | Indexação | Job `graph_index` depois do `publish`. O job usa os trechos já cortados (`ainsert_custom_chunks`) e troca a versão antiga do documento pela nova |
 | Ligação dos trechos | Tabela `vlade_graph_chunks`: SHA-256 do texto do trecho → `chunks.id` |
 | Busca | `aquery_data` no modo `graph.mode` (`local`, `global`, `hybrid`, `mix` ou `naive`). O retriever `graph` devolve só trechos publicados que passam no filtro (`published_chunks`) e entra na fusão RRF |
-| Exclusão | `DeleteDocument` com `confirm` apaga todas as versões do documento no grafo |
+| Exclusão | `DeleteDocument` com `confirm` apaga todas as versões do documento no grafo. `DeleteKnowledgeBase` com `confirm` apaga o workspace inteiro da base (ADR-0037) |
 | Falha | Uma falha do job `graph_index` não marca a versão como falha. Um erro de provedor vira `ProviderUnavailable`, e o worker tenta de novo |
 
 Configuração da base, valores padrão:
@@ -1161,14 +1224,20 @@ Prefixo `/v1`. O cabeçalho `Authorization: Bearer <credencial>` autentica. A cr
 | `GET` | `/v1/knowledge-bases` | `ListKnowledgeBases` |
 | `POST` | `/v1/knowledge-bases` | `CreateKnowledgeBase` |
 | `GET` | `/v1/knowledge-bases/{kb}` | `ListKnowledgeBases` filtrado |
-| `POST` | `/v1/knowledge-bases/{kb}/documents` | `SubmitIngestion`. Corpo `multipart/form-data`. Resposta 202 |
+| `DELETE` | `/v1/knowledge-bases/{kb}` | `DeleteKnowledgeBase`. Sem `?confirm=true`, devolve a prévia. Com um job ativo na base, a confirmação devolve 409 (ADR-0037) |
+| `POST` | `/v1/knowledge-bases/{kb}/documents` | `SubmitIngestion`. Corpo `multipart/form-data` com o campo `file` e, opcionais, `title`, `external_id` e `metadata` (objeto JSON em texto). Resposta 202 com o job, o `document_id` e `skipped` (`true` quando o hash não mudou) |
 | `GET` | `/v1/knowledge-bases/{kb}/documents` | `ListDocuments`. Lista os documentos da base, do mais novo ao mais antigo, sem o texto. Aceita `limit` (1 a 200, padrão 50) e `offset` |
-| `GET` | `/v1/knowledge-bases/{kb}/documents/{id}` | `GetDocument` |
+| `GET` | `/v1/knowledge-bases/{kb}/documents/{id}` | `GetDocument`. Com `include_text=true`, devolve o texto, limitado por `max_chars` (1000 a 100000, padrão 20000), e o campo `truncated` |
 | `DELETE` | `/v1/knowledge-bases/{kb}/documents/{id}` | `DeleteDocument`. Sem `?confirm=true`, devolve a prévia |
-| `POST` | `/v1/knowledge-bases/{kb}/search` | `Search` |
+| `POST` | `/v1/knowledge-bases/{kb}/search` | `Search`. Corpo: `query`, `top_k` (padrão 8), `filters` e `rerank` |
 | `POST` | `/v1/knowledge-bases/{kb}/graph/search` | `SearchGraph`. Entidades, relações e trechos do grafo (fase 6) |
 | `POST` | `/v1/knowledge-bases/{kb}/graph/reindex` | `ReindexGraph`. Sem `?confirm=true`, devolve a contagem de documentos. Com `?confirm=true`, devolve também os ids dos jobs (`job_ids`) |
-| `POST` | `/v1/knowledge-bases/{kb}/query` | `AnswerQuery`. Com `"stream": true`, devolve Server-Sent Events |
+| `GET` | `/v1/knowledge-bases/{kb}/wiki/pages` | `ListWikiPages` |
+| `GET` | `/v1/knowledge-bases/{kb}/wiki/pages/{path}` | `GetWikiPage`. O `path` é relativo à raiz do pacote OKF |
+| `POST` | `/v1/knowledge-bases/{kb}/wiki/pages` | `WriteWikiPage`. Grava uma página OKF. O servidor cria o campo `generated` e atualiza `index.md` e `log.md` |
+| `POST` | `/v1/knowledge-bases/{kb}/wiki/lint` | `LintWiki`. Links quebrados, páginas órfãs, páginas vencidas e arquivos reservados |
+| `POST` | `/v1/knowledge-bases/{kb}/wiki/synthesize` | `SynthesizeWikiPage`. Corpo: `subject` e `path` opcional. Cria uma página com citações a partir dos documentos da base |
+| `POST` | `/v1/knowledge-bases/{kb}/query` | `AnswerQuery`. Corpo: `question`, `top_k`, `filters`, `language` (`pt`, `pt-BR` ou `en`) e `stream`. Com `"stream": true`, devolve Server-Sent Events |
 | `POST` | `/v1/knowledge-bases/{kb}/reindex` | `ReindexKnowledgeBase` |
 | `POST` | `/v1/knowledge-bases/{kb}/sources/{source}/sync` | `SyncSource` |
 | `POST` | `/v1/evaluations` | `RunEvaluation` |
@@ -1180,7 +1249,9 @@ Prefixo `/v1`. O cabeçalho `Authorization: Bearer <credencial>` autentica. A cr
 | `GET` | `/health/ready` | Banco, cache e armazenamento acessíveis |
 | `GET` | `/metrics` | Métricas Prometheus |
 
-Eventos SSE do modo `query`: `delta` (texto parcial), `citations` (lista final), `done` (uso de tokens e `trace_id`), `error`.
+Eventos SSE do modo `query`: `delta` (texto parcial), `replace` (texto completo que substitui os deltas), `citations` (lista final), `done` (uso de tokens e `trace_id`), `error`.
+
+O evento `replace` aparece quando o validador muda a resposta.
 
 ### 14.2. MCP
 
@@ -1209,12 +1280,16 @@ vlade-rag key list --tenant <slug>
 vlade-rag key revoke <prefixo> --tenant <slug>
 vlade-rag usage [--json]
 vlade-rag audit list [--action A] [--outcome R] [--limit N] [--json]
-vlade-rag kb create <slug> --config kb.yaml
+vlade-rag kb create <slug> [--name <nome>] [--config kb.yaml]
+vlade-rag kb list
 vlade-rag ingest <kb> <caminho>... [--wait]
 vlade-rag search <kb> "<consulta>"
 vlade-rag query <kb> "<pergunta>"
-vlade-rag reindex <kb> --mode embeddings|full [--embedding-model <modelo>] [--chunking <json>] [--confirm] [--wait]
+vlade-rag reindex <kb> --mode embeddings|full [--embedding-model <modelo>] [--embedding-provider <provedor>] [--dimension N] [--embeddings <json>] [--chunking <json>] [--confirm] [--wait]
 vlade-rag job <id>
+vlade-rag ops cleanup [--retired-days D] [--building-days D] [--dry-run] [--json]
+vlade-rag ops recover-jobs
+vlade-rag ops health
 vlade-rag eval run <kb> --dataset <arquivo> [--k 10] [--output relatorio.json] [--json]
 vlade-rag eval answers <kb> --dataset <arquivo> --judge-model <modelo> [--output relatorio.json]
 vlade-rag eval publish <relatorio.json> --dataset-name <nome>
@@ -1225,6 +1300,28 @@ vlade-rag mcp serve --transport stdio|http [--host 127.0.0.1] [--port 8765]
 ```
 
 A CLI fala com o banco diretamente pelos casos de uso. A CLI lê a chave de `VLADE_API_KEY`. Os comandos `db`, `tenant` e `key` exigem a credencial de dono do banco.
+
+### 14.4. Interface web (DocMind)
+
+O DocMind fica em `frontend/` e é um cliente da API REST (ADR-0038). O DocMind não importa o pacote `vlade_rag`. O DocMind tem `pyproject.toml` e `uv.lock` próprios.
+
+| Parte | Tecnologia | Função |
+|---|---|---|
+| Servidor | FastAPI, Jinja2, httpx2 | Gera o HTML de cada tela e chama a API com a chave da sessão |
+| Sessão | cookie cifrado (AES-GCM), `HttpOnly`, `SameSite=Strict` | Guarda a chave de API e o servidor escolhido. O navegador não lê a chave |
+| Navegador | htmx 2, Alpine.js 3 | O htmx troca partes da página. O Alpine.js guarda o estado local: tema, menus, modais, chat em andamento |
+| Estilo | Tailwind CSS 4 (standalone CLI) | Gera `static/css/app.css`, que entra no repositório |
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `VRAG_API_URL` | `http://127.0.0.1:8000` | Servidor padrão da API |
+| `VRAG_ALLOWED_SERVERS` | vazio | Outros servidores que o usuário pode escolher, separados por vírgula |
+| `DOCMIND_ADDR` | `127.0.0.1:8090` | Endereço do servidor do DocMind |
+| `DOCMIND_SECRET_KEY` | aleatório a cada início | Segredo do cookie de sessão. Use 16 caracteres ou mais |
+| `DOCMIND_COOKIE_SECURE` | `false` | Com `true`, o cookie vai só por HTTPS |
+| `DOCMIND_GRAPH_PROVIDER`, `DOCMIND_GRAPH_MODEL`, `DOCMIND_GRAPH_MAX_OUTPUT_TOKENS` | `openrouter`, vazio, `4096` | Valores iniciais do grafo no formulário "Nova pasta" |
+
+Cada tela tem rotas próprias no DocMind (`/f/{pasta}/chat`, `/f/{pasta}/docs`, `/f/{pasta}/search`, `/f/{pasta}/wiki`, `/f/{pasta}/graph`, `/settings`). O DocMind não tem proxy genérico para a API. Uma requisição que muda dados precisa do cabeçalho `HX-Request` ou `X-DocMind`, e o servidor recusa uma requisição de outra origem.
 
 ## 15. Segurança
 
@@ -1271,6 +1368,7 @@ O texto da pergunta (`input.value`), da resposta (`output.value`) e dos chunks (
 | `vlade_ingestion_jobs_total` | contador | `kind`, `status` |
 | `vlade_ingestion_queue_depth` | gauge | `kind` |
 | `vlade_retrieval_results` | histograma | `retriever` |
+| `vlade_retriever_skipped_total` | contador | `retriever`. Listas que a busca ignorou porque o provedor falhou (ADR-0032, decisão 14) |
 | `vlade_answers_grounded_total` | contador | `grounded` |
 | `vlade_answers_social_total` | contador | nenhum. Respostas a mensagens sociais (ADR-0036), fora de `vlade_answers_grounded_total` |
 | `vlade_eval_metric` | gauge | `metric`, `dataset` |
@@ -1313,12 +1411,15 @@ O Prometheus carrega oito alertas de `deploy/observability/prometheus/rules/aler
 | `postgres` | sim | sim | sim | PostgreSQL License |
 | `valkey` | sim | sim | sim | BSD-3-Clause |
 | `rustfs` (S3) | não (sistema de arquivos). O perfil `s3` liga o serviço | sim | sim | Apache-2.0 (ADR-0021) |
-| `kestra` | não | sim | sim | Apache-2.0 |
+| `kestra` | fora do Compose | fora do Compose | fora do Compose | Apache-2.0. O repositório traz só os flows em `deploy/kestra/flows/`. O operador roda o Kestra à parte |
+| `qdrant` | perfil `qdrant` | perfil `qdrant` | perfil `qdrant` | Apache-2.0. Índice vetorial opcional (ADR-0004) |
+| `ollama` | perfil `ollama` | perfil `ollama` | perfil `ollama` | MIT. Modelos locais opcionais |
 | `phoenix` | perfil `phoenix` | perfil `phoenix` | perfil `phoenix` | Elastic License 2.0, serviço separado (ADR-0026) |
-| `chat` | perfil `chat` | perfil `chat` | perfil `chat` | MIT. App de teste de `examples/chat-streamlit` |
+| `docmind` | perfil `docmind` | perfil `docmind` | perfil `docmind` | MIT. Interface web de `frontend/` (ADR-0038) |
 | `alloy` | não | sim | sim | Apache-2.0 |
 | `prometheus` | não | não | sim | Apache-2.0 |
 | `loki`, `tempo`, `grafana` | não | não | sim | AGPL-3.0 |
+| `node-exporter`, `cadvisor`, `postgres-exporter`, `redis-exporter` | não | não | sim | Apache-2.0 |
 
 Os serviços com licença AGPL rodam como processos separados e sem modificação. O pacote Python do Vlade-RAG não inclui esses serviços (ADR-0001).
 

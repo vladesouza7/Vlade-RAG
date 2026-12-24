@@ -1,0 +1,30 @@
+{#- The open page of the wiki. A click in the page list swaps #wiki-view (hx-select). The body
+    is Markdown: DocMind.richText (static/js/richtext.js) renders it; without JavaScript the raw
+    text stays. Context: base, wiki_page, view. -#}
+{% import "macros.html" as ui %}
+<article class="card wiki-view" id="wiki-view" aria-labelledby="wiki-title">
+  <header class="wiki-view-head">
+    <div class="grow" style="min-width: 0">
+      <h2 id="wiki-title">{{ view.title }}</h2>
+      {% if wiki_page.description %}<p class="muted">{{ wiki_page.description }}</p>{% endif %}
+      <div class="row flex-wrap" style="gap: 0.375rem; margin-top: 0.5rem">
+        <span class="badge brand">{{ ui.icon('tag') }}{{ view.type_label }}</span>
+        <span class="badge">{{ ui.icon('file-text') }}{{ wiki_page.path }}</span>
+      </div>
+    </div>
+    <a class="btn btn-sm" href="{{ base }}/download?page={{ quote(wiki_page.path) }}" hx-boost="false" download>
+      {{ ui.icon('download') }} Baixar .md
+    </a>
+  </header>
+  <div class="wiki-body">
+    <div class="md" x-data x-html="DocMind.richText($el.dataset.text)" data-text="{{ view.body }}"><p>{{ view.body }}</p></div>
+  </div>
+  <div class="card-pad" style="border-top: 1px solid var(--border)">
+    <details class="disclosure">
+      <summary>{{ ui.icon('code') }} Cabeçalho OKF: fontes, geração e status {{ ui.icon('chevron-down', 'chev') }}</summary>
+      <div class="disclosure-body">
+        <pre class="code-block">{{ view.frontmatter or '(sem cabeçalho)' }}</pre>
+      </div>
+    </details>
+  </div>
+</article>

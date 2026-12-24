@@ -1,6 +1,6 @@
 # Vlade-RAG — Roadmap
 
-> Versão 1.0 — 2026-11-19
+> Versão 1.2 — 2026-12-19
 > Fonte: seção 20 do [`VLADE-RAG.md`](../VLADE-RAG.md). Requisitos: [`PROJECT_SPEC.md`](PROJECT_SPEC.md).
 
 ---
@@ -21,8 +21,8 @@
 | 2 | Interfaces e armazenamento | `0.2.0` | Em andamento. Tarefas 2.1 a 2.10 implementadas. Elas cobrem cotas, chaves, auditoria, limite de requisições, armazenamento S3 com o RustFS, cache no Valkey, Gemini, servidor MCP de leitura, teste com o Inspector e Agent Skill. A tarefa 2.4 está concluída em 2026-11-21 com o RustFS (ADR-0021). O critério de aceite ainda não rodou. Ele pede dois clientes MCP reais com a skill instalada |
 | 3 | Qualidade | `0.3.0` | Em andamento. Tarefas 3.2, 3.3 e 3.6 implementadas em 2026-11-20. A linha de base da fase 1 está em `evals/reports/` (Recall@10 de 1,00 e MRR de 0,786). A tarefa 3.1 está implementada: o reranker por API está medido, e o adapter local está pronto sem medida do modelo real. Com o reranker, o Recall@1 sobe de 0,70 para 0,95 e a pergunta 20 passa para a posição 1. Fuzzy, reescrita, multi-query e HyDE não melhoram o resultado com o reranker ligado no `legal-ptbr`. O `legal-ptbr-v2` (150 documentos, 109 perguntas) tira o reranker do teto: com `mongodb/rerank-2.5`, o MRR é 0,959. No v2, o fuzzy e o HyDE melhoram a busca sem reranker e não mudam nada com ele (L12). A tarefa 3.10 está parcial: nenhuma meta de latência de busca foi cumprida nesta máquina (ADR-0020, proposto). A tarefa 3.4 está concluída em 2026-11-21: com 102 mil chunks, o retriever `bm25` leva 60 ms de p95, e o `tsvector` leva 6,813 s. A tarefa 3.5 está concluída em 2026-11-21: o motor LangGraph dá a mesma resposta do pipeline linear com as arestas desligadas. A tarefa 3.9 está concluída em 2026-11-21: a CI roda o gate de qualidade. As tarefas 3.7 (RAGAS) e 3.8 (Arize Phoenix no lugar do Langfuse) estão concluídas em 2026-11-21. O critério de aceite está cumprido com o `legal-ptbr` e o `legal-ptbr-v2`. No `legal-ptbr-v2`, o Recall@10 sobe de 0,979 para 1,000 e a faithfulness de 0,904 para 0,934. Falta a parte restante da tarefa 3.10 |
 | 4 | Operação | `0.4.0` | Concluída em 2026-11-23. Tarefas 4.1 a 4.7 integradas em `homolog`. A reindexação com carga passou sem falha de consulta e sem mistura de espaços. Os cinco dashboards mostraram dados reais e os oito alertas dispararam em testes provocados na CI. A versão `0.4.0` está no CHANGELOG e a tag `v0.4.0` marca o release |
-| 5 | Extensões | `1.0.0` | Em andamento. O projeto concluiu as tarefas 5.1 a 5.5 em 2026-11-23 e a 5.7 em 2026-11-24. O adapter Qdrant fica no extra `qdrant`, com o pgvector como padrão e referência. Os conectores de sites, Google Drive e bancos SQL implementam `DocumentSource`. O endpoint e o flow `sync_source` ligam os conectores à ingestão. O cache semântico fica opt-in sobre o cache existente. OIDC/OAuth 2.1 fica opt-in na API e no MCP, sem mudar os casos de uso. O site de documentação usa MkDocs e publica os documentos da pasta `docs`. A tarefa 5.6 está suspensa por decisão do mantenedor |
-| 6 | Conhecimento estruturado | `1.1.0` | Em andamento. A prova técnica do LightRAG (6.0) passou em 2026-11-25 nos seis itens (ADR-0032). As tarefas 6.1 a 6.7 estão implementadas: port `GraphIndex`, adapter LightRAG no extra `graph`, job `graph_index`, retriever `graph`, rota da API, ferramenta MCP `vlade_search_graph` e base `vlade_graph` no Compose. As tarefas 6.10 e 6.12 estão implementadas em 2026-11-25 (ADR-0033): OKF v0.2 e LLM-Wiki, com módulo de parser, port `WikiStore`, casos de uso, rotas e ferramentas MCP. Faltam a avaliação com um provedor remoto (6.8), a persona por base (6.9) e o parser bíblico e EPUB (6.11) |
+| 5 | Extensões | `1.0.0` | Em andamento. O projeto concluiu as tarefas 5.1 a 5.5 em 2026-11-23 e a 5.7 em 2026-11-24. O adapter Qdrant fica no extra `qdrant`, com o pgvector como padrão e referência. Os conectores de sites, Google Drive e bancos SQL implementam `DocumentSource`. O endpoint e o flow `sync_source` ligam os conectores à ingestão. O cache semântico fica opt-in sobre o cache existente. OIDC/OAuth 2.1 fica opt-in na API e no MCP, sem mudar os casos de uso. O site de documentação usa MkDocs e publica os documentos da pasta `docs`. A tarefa 5.6 está suspensa por decisão do mantenedor. Em 2026-11-26, o mantenedor aprovou as tarefas 5.8 a 5.26, em quatro níveis de prioridade. As tarefas P0 e P1 bloqueiam o release `1.0.0`. A tarefa 5.8 terminou em 2026-11-26 com o ADR-0020 aceito e as metas de RNF-01, RNF-02 e RNF-04 ajustadas. A tarefa 5.9 terminou em 2026-11-26 com o ADR-0035. A publicação no PyPI não bloqueia o release |
+| 6 | Conhecimento estruturado | `1.1.0` | Em andamento. A prova técnica do LightRAG (6.0) passou em 2026-11-25 nos seis itens (ADR-0032). As tarefas 6.1 a 6.7 estão implementadas: port `GraphIndex`, adapter LightRAG no extra `graph`, job `graph_index`, retriever `graph`, rota da API, ferramenta MCP `vlade_search_graph` e base `vlade_graph` no Compose. As tarefas 6.10 e 6.12 estão implementadas em 2026-11-25 (ADR-0033): OKF v0.2 e LLM-Wiki, com módulo de parser, port `WikiStore`, casos de uso, rotas e ferramentas MCP. Entre 2026-11-30 e 2026-12-18, a fase ganhou entregas fora das tarefas numeradas. Elas são: parsers leves de PDF e DOCX (ADR-0034), resposta a mensagens sociais (ADR-0036) e exclusão de uma base inteira (ADR-0037). A interface web DocMind (ADR-0038, pasta `frontend/`) também entrou e substituiu o app de teste em Streamlit. Faltam a avaliação com um provedor remoto (6.8), a persona por base (6.9) e o parser bíblico e EPUB (6.11) |
 
 ## 3. Dependências entre fases
 
@@ -221,15 +221,80 @@ F0 Fundação
 | 5.3 | Flow Kestra `sync_source` | ARCHITECTURE §12.2 · Concluída em 2026-11-23: `POST /v1/knowledge-bases/{kb}/sources/{source}/sync` chama o caso de uso `SyncSource`. O flow `deploy/kestra/flows/sync_source.yaml` tem gatilho diário desligado e aceita `source`, `knowledge_base`, `cursor` e `limit`. Testes de estrutura do flow e da API cobrem a chamada |
 | 5.4 | Cache semântico | ADR-0030 · Concluída em 2026-11-23: camada `SemanticCache` sobre o port `Cache`, opt-in por `VLADE_CACHE__SEMANTIC__ENABLED`. Guarda o vetor e os resultados por base e época, compara por cosine e reusa o resultado quando atinge o limiar. Funciona só em busca densa, sem filtros e sem transformação. Testes de unidade cobrem limiar, época e tenants. Um teste de integração confirma que uma pergunta com outras palavras não chama a fusão de novo |
 | 5.5 | OIDC e OAuth 2.1 na API e no MCP | MCP_SPEC §3.2, ADR-0031 · Concluída em 2026-11-23: `authenticate_bearer` tenta a chave de API e, se OIDC estiver ligado, verifica o JWT com PyJWT contra o emissor e o JWKS. Os claims `tenant`, `sub` e `roles` viram `TenantContext`. O helper é usado pela API e pelo MCP, sem mudar casos de uso. O transporte stdio continua com chave de API |
-| 5.6 | Publicação no PyPI com wheels de todas as plataformas | RNF-09 · Suspensa em 2026-11-23 por decisão do mantenedor. O projeto não publica no PyPI neste momento |
+| 5.6 | Publicação no PyPI com wheels de todas as plataformas | RNF-09 · ADR-0035 · Suspensa em 2026-11-23 por decisão do mantenedor. Decisão formalizada em 2026-11-26. O projeto não publica no PyPI neste momento |
 | 5.7 | Site de documentação | — · Concluída em 2026-11-24: `mkdocs.yml` usa MkDocs com o tema Material e a pasta `docs/` como fonte. A página inicial está em `docs/index.md`. O job `Docs site (MkDocs)` roda `mkdocs build --strict` e guarda o site como artefato. O extra `docs` instala MkDocs Material |
+
+### Tarefas priorizadas (5.8 a 5.26)
+
+O mantenedor aprovou estas tarefas em 2026-11-26. A prioridade define a ordem de execução. As tarefas P0 e P1 bloqueiam o release `1.0.0`.
+
+#### P0 — Decisões e aceite
+
+| # | Tarefa | Referência | Situação |
+|---|---|---|---|
+| 5.8 | Decidir o ADR-0020. Atualizar as metas em `PROJECT_SPEC.md` e neste arquivo. | ADR-0020 · RNF-01 a RNF-04 · L15 a L17 | Concluída em 2026-11-26: ADR-0020 aceito. Metas de RNF-01, RNF-02 e RNF-04 ajustadas em `PROJECT_SPEC.md` |
+| 5.9 | Decidir a publicação no PyPI. Rever a tarefa 5.6. Registrar a decisão em um ADR. | RNF-09 · Tarefa 5.6 · ADR-0035 | Concluída em 2026-11-26: ADR-0035 aceito. A publicação fica suspensa e o segundo critério de aceite da fase 5 fica suspenso |
+| 5.10 | Testar o servidor MCP com dois clientes reais. Instalar a Agent Skill nos dois clientes. | MCP_SPEC §11, §12 · Critério de aceite da fase 2 | Planejada |
+| 5.11 | Conferir as 20 respostas da fase 1. Processar um PDF e um DOCX com Docling instalado. | Tarefas 1.9 e 1.21 · Critério de aceite da fase 1 | Planejada |
+
+#### P1 — Segurança e isolamento
+
+| # | Tarefa | Referência | Situação |
+|---|---|---|---|
+| 5.12 | Restaurar a segunda barreira de isolamento no retriever `bm25`. | ARCHITECTURE §7.4, §5 · ADR-0005, ADR-0022 · L18 | Planejada |
+| 5.13 | Fixar o endereço resolvido na conexão HTTP do download de `source_uri`. | ARCHITECTURE §15 · ADR-0028 · L23 | Planejada |
+| 5.14 | Gravar o evento de auditoria na mesma transação da escrita. Gravar o evento de permissão negada na API REST. | ARCHITECTURE §7.2, §14.1 · MCP_SPEC §10 · L2, L3 | Planejada |
+| 5.15 | Testar o Gemini com uma chave real. Confirmar o campo `dimensions` nos embeddings. | ADR-0008 · L8 | Planejada |
+
+#### P2 — Performance
+
+| # | Tarefa | Referência | Situação |
+|---|---|---|---|
+| 5.16 | Reduzir o número de transações por documento na ingestão. Repetir o benchmark. | ARCHITECTURE §10 · ADR-0020, item 1 · L17 | Planejada |
+| 5.17 | Decidir se a busca lexical para de classificar todos os chunks que casam. Registrar a escolha em um ADR. | ADR-0005, ADR-0020, item 2 · L16 | Planejada |
+| 5.18 | Criar o índice trigram em um comando `ops`. Retirar a criação da primeira busca fuzzy. | ARCHITECTURE §10 · Tarefa 4.4 · L14 | Planejada |
+| 5.19 | Medir o reranker local e o embedding remoto em máquina com memória suficiente. Atualizar o guia de implantação com a memória do índice HNSW. | ADR-0008, ADR-0018, ADR-0020, item 5 · L11, L15 | Planejada |
+| 5.20 | Medir o ganho das arestas condicionais do LangGraph. Rodar o gate com PostgreSQL. | ARCHITECTURE §12.1, §16.2 · ADR-0024 · L19, L20 | Planejada |
+
+#### P3 — Qualidade e acabamento
+
+| # | Tarefa | Referência | Situação |
+|---|---|---|---|
+| 5.21 | Conferir uma amostra das notas do juiz RAGAS. Repetir a medida para medir a variação. | ADR-0025 · L21 | Planejada |
+| 5.22 | Avaliar o registro de prompts do Phoenix. Registrar a escolha em um ADR. | ADR-0026 · L22 | Planejada |
+| 5.23 | Expor as métricas de resposta em job, API e MCP. | RF-71, UC-11 · ADR-0025 · L9 | Planejada |
+| 5.24 | Enviar progresso no MCP durante `vlade_query`. Ler os limites do MCP da configuração do tenant. | MCP_SPEC §5.4, §8 · L5, L6 | Planejada |
+| 5.25 | Rodar a suíte de contrato `ObjectStorage` contra um segundo serviço S3. | ADR-0006, ADR-0021 · L7 | Planejada |
+| 5.26 | Ampliar as perguntas coloquiais. Escolher o reranker padrão. Registrar as licenças dos cinco modelos. | ADR-0008, ADR-0018 · L10, L11 | Planejada |
+
+#### Critérios de aceite das tarefas 5.8 a 5.26
+
+- 5.8: O ADR-0020 fica `Aceito`. `PROJECT_SPEC.md` e `ROADMAP.md` trazem as metas aceitas.
+- 5.9: O mantenedor registra a decisão sobre o PyPI. Se a decisão for publicar, `pip install "vlade-rag[all]"` termina sem erro nas plataformas de RNF-09. Se a decisão for suspender, um ADR registra o motivo e o critério da fase 5 muda.
+- 5.10: Dois clientes MCP consultam a mesma base com a skill instalada. As respostas trazem citações corretas.
+- 5.11: Uma pessoa confere as 20 respostas. O parser processa um PDF e um DOCX reais com Docling.
+- 5.12: Um teste tenta ler chunks de outro tenant pelo retriever `bm25`. A leitura falha. A RLS atua como segunda barreira, ou um ADR registra a exceção.
+- 5.13: Um nome público que vira endereço privado entre as duas resoluções não recebe a requisição. Um teste automatizado cobre o caso.
+- 5.14: A escrita e o evento de auditoria entram na mesma transação. Uma chamada negada por papel gera evento na API REST.
+- 5.15: Uma chamada real ao Gemini envia `dimensions`. O índice HNSW aceita os vetores.
+- 5.16: O benchmark de ingestão repete depois da mudança. O relatório registra a vazão com documentos curtos.
+- 5.17: Um ADR registra o padrão da busca lexical. O benchmark com 100 mil chunks atende a meta aceita no ADR-0020.
+- 5.18: Um comando `ops` cria o índice trigram. A primeira busca fuzzy não cria índice nem bloqueia escrita.
+- 5.19: O reranker local roda com o modelo real. O relatório traz qualidade, latência e memória. O guia de implantação informa a memória necessária para o índice HNSW.
+- 5.20: O relatório mostra o ganho das duas arestas. O gate falha quando um índice PostgreSQL regredir.
+- 5.21: Uma pessoa confere a amostra das notas. A segunda medida mostra a variação do juiz.
+- 5.22: Um ADR escolhe o registro do Phoenix ou o `BuiltinPromptRegistry`.
+- 5.23: `POST /v1/evaluations` aceita métricas de resposta. A ferramenta MCP expõe a operação.
+- 5.24: Um cliente que envia `progressToken` recebe progresso. Um tenant ajusta os limites do MCP pela configuração.
+- 5.25: A suíte de contrato passa contra um segundo serviço S3.
+- 5.26: O dataset ganha perguntas coloquiais. O relatório escolhe o reranker com custo e latência medidos. Registre as licenças dos cinco modelos.
 
 **Critérios de aceite:**
 
 - O mesmo dataset dá métricas de recuperação equivalentes com pgvector e com Qdrant. A diferença de Recall@10 fica em até 2 pontos percentuais.
-- `pip install "vlade-rag[all]"` funciona nas plataformas de RNF-09.
+- `pip install "vlade-rag[all]"` funciona nas plataformas de RNF-09. Critério suspenso em 2026-11-26 pelo ADR-0035. O pacote não é publicado no PyPI nesta versão.
 
-**Resultado parcial (2026-11-23):** o primeiro critério está cumprido. `tests/integration/test_qdrant_equivalence.py` ingestou dez documentos, copiou os vetores do pgvector para o Qdrant e rodou a mesma avaliação nos dois índices. Os dois deram Recall@10 de 1,000, sem diferença. O segundo critério depende da tarefa 5.6.
+**Resultado parcial (2026-11-23):** o primeiro critério está cumprido. `tests/integration/test_qdrant_equivalence.py` ingestou dez documentos, copiou os vetores do pgvector para o Qdrant e rodou a mesma avaliação nos dois índices. Os dois deram Recall@10 de 1,000, sem diferença. O segundo critério foi suspenso em 2026-11-26 pelo ADR-0035.
 
 ### Fase 6 — Conhecimento estruturado
 
@@ -249,13 +314,23 @@ Objetivo: perguntas que comparam autores, conceitos ou eventos espalhados por mu
 | 6.9 | Persona por base (`generation.instructions`) | Pendente |
 | 6.10 | Front matter OKF v0.2 como metadados do documento | ADR-0033 · Concluída em 2026-11-25: módulo `vlade_rag.okf` no extra `okf`, com parser, escritor e verificação de conformidade. O parser de Markdown lê os campos OKF com o prefixo `okf_`. Corrigido em 2026-11-30: a ingestão grava esses campos nos metadados dos trechos, que os filtros de busca usam, e usa o `title` do frontmatter como título do documento. O teste `test_okf_frontmatter_reaches_title_and_chunk_metadata` cobre a API com memória e com PostgreSQL |
 | 6.11 | Parser bíblico (livro, capítulo, versículo) e parser EPUB | Pendente |
-| 6.12 | LLM-Wiki: páginas OKF geradas por base, `index.md`, `log.md`, `lint` e ferramentas MCP de leitura e escrita | ADR-0033 · Concluída em 2026-11-25: port `WikiStore`, adapters de arquivos e memória, casos de uso de leitura, escrita, exclusão, geração e lint, rotas na API e quatro ferramentas MCP. Só aparece quando o servidor configura `VLADE_WIKI__ENABLED=true`. Corrigido em 2026-12-04: a síntese lê `VLADE_WIKI__MAX_SOURCES`, o lint não marca como órfã a página única de uma wiki nova, e o `log.md` agrupa as entradas do mesmo dia. O app `examples/chat-streamlit` usa a wiki, o filtro OKF e a busca no grafo |
+| 6.12 | LLM-Wiki: páginas OKF geradas por base, `index.md`, `log.md`, `lint` e ferramentas MCP de leitura e escrita | ADR-0033 · Concluída em 2026-11-25: port `WikiStore`, adapters de arquivos e memória, casos de uso de leitura, escrita, exclusão, geração e lint, rotas na API e quatro ferramentas MCP. Só aparece quando o servidor configura `VLADE_WIKI__ENABLED=true`. Corrigido em 2026-12-04: a síntese lê `VLADE_WIKI__MAX_SOURCES`, o lint não marca como órfã a página única de uma wiki nova, e o `log.md` agrupa as entradas do mesmo dia. A interface web DocMind (ADR-0038) usa a wiki, o filtro OKF e a busca no grafo. Ela substituiu o app `examples/chat-streamlit`, removido |
 
 **Critérios de aceite:**
 
 - O teste de isolamento do grafo passa pela API, pelo MCP e direto no adapter.
 - Num dataset de perguntas comparativas, o retriever `graph` melhora o Recall@10 ou a faithfulness em relação à busca híbrida sem grafo.
 - Um documento apagado some do grafo e da busca.
+
+**Entregas fora das tarefas numeradas (2026-11-30 a 2026-12-18):**
+
+| Entrega | ADR | Resumo |
+|---|---|---|
+| Parser leve de PDF e DOCX | ADR-0034 | `PypdfParser` e `DocxParser` no extra `lite-parsers`. O Docling continua opcional |
+| Resposta a mensagens sociais | ADR-0036 | `AnswerQuery` responde a cumprimentos, agradecimentos e elogios sem busca e sem citação. A opção `generation.social_replies` liga o comportamento |
+| Exclusão de uma base | ADR-0037 | `DELETE /v1/knowledge-bases/{kb}`, com prévia, `?confirm=true` e papel `admin` |
+| Rotas `GET /v1/me` e `GET /v1/knowledge-bases/{kb}/documents` | — | Papéis da credencial e lista de documentos da base |
+| Interface web DocMind | ADR-0038 | Serviço `docmind` do Compose (perfil `docmind`). Telas Perguntar, Documentos, Buscar trechos, Wiki, Grafo e Configurações |
 
 **Resultado parcial (2026-11-25):** as tarefas 6.10 e 6.12 entregaram o bundle OKF v0.2 e a wiki persistente. Os testes de unidade cobrem parser, escritor, metadados de Markdown, isolamento por tenant, lint e atualização de `index.md` e `log.md`. A wiki usa o modelo de geração da base e grava citações ligadas aos chunks de origem. Faltam a medição com provedor remoto e a decisão sobre revisão humana antes da publicação.
 
@@ -270,3 +345,5 @@ Objetivo: perguntas que comparam autores, conceitos ou eventos espalhados por mu
 | Custo dos provedores de LLM nas avaliações | Avaliação cara | Métricas sem LLM na CI. RAGAS só por agenda |
 | Desempenho do índice HNSW parcial com muitos espaços | Latência alta | Benchmark na fase 3. Limite de espaços ativos por tenant |
 | Escopo grande para um mantenedor | Atraso | Fases curtas. Cada fase entrega uma versão utilizável |
+| Escopo ampliado com 19 tarefas na fase 5 | Atraso na versão `1.0.0` | Executar por prioridade. As tarefas P0 e P1 bloqueiam o release |
+| Metas de latência e de vazão sem decisão | `PROJECT_SPEC.md` mantém metas que o benchmark não cumpre | Fechado em 2026-11-26 pela tarefa 5.8. ADR-0020 aceito |

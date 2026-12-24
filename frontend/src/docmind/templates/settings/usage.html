@@ -1,0 +1,24 @@
+{#- Usage meters (GET /settings/usage). Context: usage or error. -#}
+{% import "macros.html" as ui %}
+{% macro meter(label, value, max, fmt) -%}
+<div class="meter">
+  <span class="meter-label">{{ label }}</span>
+  <span class="meter-value"><b>{{ fmt(value) }}</b>{% if max is not none %}<span class="small muted"> de {{ fmt(max) }}</span>{% endif %}</span>
+  {% if max %}
+  {% set pct = [100, (value / max * 100)]|min %}
+  <div class="bar" role="progressbar" aria-label="{{ label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct|round|int }}">
+    <span class="{{ 'danger' if pct >= 95 else ('warn' if pct >= 80 else '') }}" style="width: {{ pct|round(1) }}%"></span>
+  </div>
+  {% endif %}
+</div>
+{%- endmacro %}
+{% if error %}
+<div class="card-pad">{{ ui.alert(error) }}</div>
+{% else %}
+{% set q = usage.quotas or {} %}
+<div class="meters">
+  {{ meter('Documentos', usage.documents or 0, q.documents, number) }}
+  {{ meter('Espaço usado', usage.bytes or 0, q.bytes, file_size) }}
+  {{ meter('Solicitações hoje', usage.requests_today or 0, q.requests_per_day, number) }}
+</div>
+{% endif %}

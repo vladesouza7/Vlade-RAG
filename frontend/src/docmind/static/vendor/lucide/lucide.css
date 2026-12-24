@@ -1,0 +1,129 @@
+/* Lucide 1.94.0 (https://lucide.dev), ISC License: see LICENSE.
+   A subset with the 107 icons DocMind uses, built by scripts/build_icons.py (make icons).
+   Do not edit. */
+@font-face {
+  font-family: "lucide";
+  src: url("lucide.woff2?v=1.94.0") format("woff2");
+  font-display: block;
+}
+/* In the layer "base" of Tailwind: the rules of app.css (layer "components") must win, for example
+   .when-busy { display: none }. A rule outside a layer wins over every rule in a layer. */
+@layer base {
+  [class^="li-"], [class*=" li-"] {
+    display: inline-block;
+    font-family: "lucide" !important;
+    font-style: normal;
+    font-weight: normal;
+    line-height: 1;
+    vertical-align: -0.125em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+.li-arrow-down-wide-narrow::before { content: "\e047"; }
+.li-arrow-up::before { content: "\e04a"; }
+.li-badge::before { content: "\e474"; }
+.li-book-marked::before { content: "\e3f1"; }
+.li-book-open::before { content: "\e05f"; }
+.li-calendar-check::before { content: "\e2b7"; }
+.li-chart-pie::before { content: "\e06b"; }
+.li-check::before { content: "\e06c"; }
+.li-chevron-down::before { content: "\e06d"; }
+.li-chevron-right::before { content: "\e06f"; }
+.li-chevrons-up-down::before { content: "\e211"; }
+.li-circle-alert::before { content: "\e077"; }
+.li-circle-check::before { content: "\e226"; }
+.li-circle-x::before { content: "\e084"; }
+.li-clock::before { content: "\e087"; }
+.li-cloud-upload::before { content: "\e091"; }
+.li-code::before { content: "\e093"; }
+.li-copy::before { content: "\e09e"; }
+.li-cpu::before { content: "\e0a9"; }
+.li-dot::before { content: "\e44f"; }
+.li-download::before { content: "\e0b2"; }
+.li-eraser::before { content: "\e28f"; }
+.li-eye::before { content: "\e0ba"; }
+.li-eye-off::before { content: "\e0bb"; }
+.li-feather::before { content: "\e0be"; }
+.li-file::before { content: "\e0c0"; }
+.li-file-code::before { content: "\e0c3"; }
+.li-file-spreadsheet::before { content: "\e326"; }
+.li-file-text::before { content: "\e0cc"; }
+.li-file-type::before { content: "\e329"; }
+.li-files::before { content: "\e0cf"; }
+.li-filter::before { content: "\e0dc"; }
+.li-folder::before { content: "\e0d7"; }
+.li-folder-minus::before { content: "\e0d8"; }
+.li-folder-open::before { content: "\e247"; }
+.li-folder-plus::before { content: "\e0d9"; }
+.li-folder-x::before { content: "\e33e"; }
+.li-form::before { content: "\e6a8"; }
+.li-globe::before { content: "\e0e8"; }
+.li-group::before { content: "\e464"; }
+.li-history::before { content: "\e1f5"; }
+.li-house::before { content: "\e0f5"; }
+.li-image::before { content: "\e0f6"; }
+.li-image-plus::before { content: "\e1f7"; }
+.li-info::before { content: "\e0f9"; }
+.li-key::before { content: "\e0fd"; }
+.li-key-round::before { content: "\e4a3"; }
+.li-languages::before { content: "\e0fe"; }
+.li-layers::before { content: "\e529"; }
+.li-library-big::before { content: "\e54e"; }
+.li-link::before { content: "\e102"; }
+.li-list::before { content: "\e106"; }
+.li-list-checks::before { content: "\e1d0"; }
+.li-list-filter::before { content: "\e460"; }
+.li-list-ordered::before { content: "\e1d1"; }
+.li-loader-circle::before { content: "\e10a"; }
+.li-lock::before { content: "\e10b"; }
+.li-log-out::before { content: "\e10e"; }
+.li-menu::before { content: "\e115"; }
+.li-message-circle::before { content: "\e116"; }
+.li-message-circle-check::before { content: "\e6ba"; }
+.li-message-circle-off::before { content: "\e566"; }
+.li-message-square-plus::before { content: "\e40c"; }
+.li-messages-square::before { content: "\e40d"; }
+.li-monitor::before { content: "\e11d"; }
+.li-moon::before { content: "\e11e"; }
+.li-newspaper::before { content: "\e348"; }
+.li-palette::before { content: "\e1dd"; }
+.li-panel-left-close::before { content: "\e21c"; }
+.li-panel-left-open::before { content: "\e21d"; }
+.li-pencil::before { content: "\e1f9"; }
+.li-person::before { content: "\e8c6"; }
+.li-radio::before { content: "\e142"; }
+.li-refresh-cw::before { content: "\e145"; }
+.li-replace::before { content: "\e3db"; }
+.li-rotate-ccw::before { content: "\e148"; }
+.li-route::before { content: "\e53e"; }
+.li-rows::before { content: "\e439"; }
+.li-scroll::before { content: "\e2ed"; }
+.li-scroll-text::before { content: "\e45f"; }
+.li-search::before { content: "\e151"; }
+.li-section::before { content: "\e5e8"; }
+.li-server::before { content: "\e153"; }
+.li-settings::before { content: "\e154"; }
+.li-sheet::before { content: "\e157"; }
+.li-shell::before { content: "\e4f7"; }
+.li-shield::before { content: "\e158"; }
+.li-shield-check::before { content: "\e1ff"; }
+.li-sidebar::before { content: "\e12a"; }
+.li-sparkles::before { content: "\e412"; }
+.li-square::before { content: "\e167"; }
+.li-stethoscope::before { content: "\e2f1"; }
+.li-summary::before { content: "\e711"; }
+.li-sun::before { content: "\e178"; }
+.li-tag::before { content: "\e17f"; }
+.li-target::before { content: "\e180"; }
+.li-text::before { content: "\e185"; }
+.li-trash-2::before { content: "\e18e"; }
+.li-triangle-alert::before { content: "\e193"; }
+.li-type::before { content: "\e198"; }
+.li-upload::before { content: "\e19e"; }
+.li-user::before { content: "\e19f"; }
+.li-user-cog::before { content: "\e342"; }
+.li-waypoints::before { content: "\e542"; }
+.li-weight::before { content: "\e530"; }
+.li-wifi-off::before { content: "\e1af"; }
+.li-x::before { content: "\e1b2"; }

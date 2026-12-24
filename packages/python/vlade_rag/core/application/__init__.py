@@ -37,6 +37,7 @@ from vlade_rag.core.application.ingestion import (
 )
 from vlade_rag.core.application.knowledge_bases import (
     CreateKnowledgeBase,
+    DeleteKnowledgeBase,
     GetKnowledgeBase,
     KnowledgeBaseSummary,
     ListKnowledgeBases,
@@ -69,6 +70,7 @@ __all__ = [
     "AnswerQuery",
     "CreateKnowledgeBase",
     "DeleteDocument",
+    "DeleteKnowledgeBase",
     "DeleteWikiPage",
     "Dependencies",
     "DocumentView",

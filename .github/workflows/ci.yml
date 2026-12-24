@@ -182,6 +182,31 @@ jobs:
         # The Inspector runs only here, as a test tool. It is not a dependency of the package.
         run: bash scripts/mcp_inspector.sh
 
+  docmind:
+    name: DocMind (frontend)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install
+        run: uv sync --locked
+      - name: Lint
+        run: make lint
+      - name: Tests
+        run: make test
+      - name: Committed CSS matches the sources
+        # Downloads the Tailwind CLI (standalone binary) and rebuilds static/css/app.css.
+        run: make check
+
   licenses:
     name: Licenses (ADR-0001)
     runs-on: ubuntu-latest
@@ -199,6 +224,13 @@ jobs:
           uv pip install --python /tmp/lic/bin/python -r /tmp/req.txt
           uvx pip-licenses==5.5.5 --python /tmp/lic/bin/python --from=mixed --format=json > /tmp/licenses.json
           python3 scripts/check_licenses.py /tmp/licenses.json
+      - name: DocMind runtime dependencies (frontend/, ADR-0038)
+        run: |
+          uv venv /tmp/lic-docmind
+          (cd frontend && uv export --frozen --no-dev --no-emit-project -o /tmp/req-docmind.txt)
+          uv pip install --python /tmp/lic-docmind/bin/python -r /tmp/req-docmind.txt
+          uvx pip-licenses==5.5.5 --python /tmp/lic-docmind/bin/python --from=mixed --format=json > /tmp/licenses-docmind.json
+          python3 scripts/check_licenses.py /tmp/licenses-docmind.json
       - name: Rust dependencies
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
@@ -294,18 +326,18 @@ jobs:
           docker compose --profile dev config --quiet
           docker compose --profile dev --profile s3 config --quiet
           docker compose --profile staging config --quiet
-          docker compose --profile dev --profile chat config --quiet
+          docker compose --profile dev --profile docmind config --quiet
       - name: Start
-        run: docker compose --profile dev --profile chat up --detach --build --wait --wait-timeout 300
+        run: docker compose --profile dev --profile docmind up --detach --build --wait --wait-timeout 300
       - name: Smoke test
         run: |
           curl --fail --silent http://127.0.0.1:8000/health/live | tee /tmp/live.json
           grep -q '"native_backend":"rust"' /tmp/live.json
           curl --fail --silent http://127.0.0.1:8000/health/ready
-          curl --fail --silent http://127.0.0.1:8501/_stcore/health
+          curl --fail --silent http://127.0.0.1:8088/health
       - name: Logs on failure
         if: failure()
-        run: docker compose --profile dev --profile chat logs
+        run: docker compose --profile dev --profile docmind logs
       - name: Stop
         if: always()
-        run: docker compose --profile dev --profile chat down --volumes
+        run: docker compose --profile dev --profile docmind down --volumes

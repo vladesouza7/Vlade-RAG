@@ -1,0 +1,102 @@
+{#- The application shell. Context: page_context(...).as_dict(). Blocks:
+    content       the page
+    page_class    extra classes of <main class="page">: "fill" (chat, search) or "narrow"
+    sidebar_extra items under the menu (recent chats and searches)
+    crumb         the last crumb (default: the section label) -#}
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}{{ current.label }}{% if kb %} · {{ kb.name }}{% endif %} · DocMind{% endblock %}
+{% block body %}
+<div class="shell" :class="{ 'nav-open': $store.prefs.navOpen }">
+  <aside class="sidebar" aria-label="Menu principal">
+    <div class="sidebar-brand">
+      <span class="brand-mark mascot">{{ ui.mascot(36) }}</span>
+      <span class="brand-text"><b>DocMind</b></span>
+      <button type="button" class="icon-btn collapse-btn" @click="$store.prefs.toggleCollapsed()"
+              :aria-label="$store.prefs.collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'"
+              :aria-expanded="String(!$store.prefs.collapsed)"
+              :title="$store.prefs.collapsed ? 'Expandir menu' : 'Recolher menu'">
+        <i class="li-panel-left-close" :class="{ 'li-panel-left-close': !$store.prefs.collapsed, 'li-panel-left-open': $store.prefs.collapsed }" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="sidebar-body">
+      {% if not layout_error %}
+      <div>
+        <div class="side-label">Pasta</div>
+        <div class="folder-switch" x-data="menu" @click.outside="close()" @keydown.escape.stop="close()">
+          <button type="button" class="folder-btn" aria-haspopup="menu" :aria-expanded="String(open)" @click="toggle()"
+                  aria-label="Pasta atual: {{ kb.name if kb else 'nenhuma' }}. Trocar de pasta"
+                  title="Pasta: {{ kb.name if kb else 'nenhuma' }}">
+            <span class="folder-ico">{{ ui.icon('folder') }}</span>
+            <span class="grow folder-text"><b class="truncate">{{ kb.name if kb else 'Nenhuma pasta' }}</b></span>
+            {{ ui.icon('chevrons-up-down') }}
+          </button>
+          <div class="folder-menu" role="menu" x-show="open" x-cloak x-transition.opacity.duration.100ms>
+            {% set target_section = section if section in ('chat', 'docs', 'search', 'wiki', 'graph') else 'chat' %}
+            {% for k in kbs %}
+            <a class="menu-item" role="menuitemradio" aria-checked="{{ 'true' if kb and k.id == kb.id else 'false' }}"
+               href="/f/{{ quote(k.slug) }}/{{ target_section }}">
+              {{ ui.icon('folder-open' if kb and k.id == kb.id else 'folder') }}
+              <span class="truncate grow">{{ k.name }}</span>
+              <span class="end">{{ k.document_count|plural('doc.', 'docs.') }}</span>
+            </a>
+            {% endfor %}
+            {% if access.can('admin') %}
+            {% if kbs %}<div class="menu-sep"></div>{% endif %}
+            <button type="button" class="menu-item" role="menuitem" hx-get="/folders/new" hx-target="#modal" @click="close()">
+              {{ ui.icon('folder-plus') }} Criar nova pasta
+            </button>
+            {% if kb %}
+            <button type="button" class="menu-item danger" role="menuitem" hx-get="/f/{{ quote(kb.slug) }}/delete" hx-target="#modal" @click="close()">
+              {{ ui.icon('folder-minus') }}<span class="truncate grow">Excluir a pasta “{{ kb.name }}”</span>
+            </button>
+            {% endif %}
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <nav class="nav" aria-label="Seções">
+        <div class="side-label">Menu</div>
+        {% for s in sections %}
+        {% set href = '/settings' if s.id == 'settings' else ('/f/' ~ quote(kb.slug) ~ '/' ~ s.id if kb else '') %}
+        <a class="nav-link" href="{{ href or '#' }}" title="{{ s.label }}"
+           {% if section == s.id %}aria-current="page"{% endif %}
+           {% if not href %}aria-disabled="true" tabindex="-1"{% endif %}>
+          {{ ui.icon(s.icon) }}<span class="nav-text">{{ s.label }}</span>
+        </a>
+        {% endfor %}
+      </nav>
+      {% block sidebar_extra %}{% endblock %}
+    </div>
+
+    {% set status_text = 'Sem conexão com o servidor' if layout_error else 'Conectado ao servidor' %}
+    <div class="sidebar-foot" role="status" title="{{ status_text }}">
+      <span class="status-dot {{ 'err' if layout_error else 'ok' }}"></span>
+      <span class="foot-text">{{ status_text }}</span>
+    </div>
+  </aside>
+  <div class="scrim" @click="$store.prefs.navOpen = false"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button type="button" class="icon-btn menu-btn" @click="$store.prefs.navOpen = true" aria-label="Abrir menu">{{ ui.icon('menu') }}</button>
+      <nav class="crumbs" aria-label="Você está em">
+        {% if kb and section != 'settings' %}
+        <span class="crumb-folder">{{ ui.icon('folder') }}<span class="truncate">{{ kb.name }}</span></span>
+        {{ ui.icon('chevron-right', 'sep') }}
+        {% endif %}
+        <b aria-current="page">{% block crumb %}{{ current.label }}{% endblock %}</b>
+      </nav>
+      <div class="topbar-actions">
+        {% include "partials/theme_menu.html" %}
+      </div>
+    </header>
+    <main class="page {% block page_class %}{% endblock %}" id="conteudo">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}

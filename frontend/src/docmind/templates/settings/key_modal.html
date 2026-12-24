@@ -1,0 +1,29 @@
+{#- Change the access key, or the server (mode == 'server'). The new values are tested before
+    they replace the session. Context: mode, servers, default_server, values, error. -#}
+{% import "macros.html" as ui %}
+{% set is_server = mode == 'server' %}
+{% set footer %}
+<button type="button" class="btn btn-ghost" @click="DocMind.closeModal()">Cancelar</button>
+{{ ui.submit('Salvar servidor' if is_server else 'Salvar nova chave', 'check', form='connection-form', busy_label='Verificando…') }}
+{% endset %}
+{% call ui.modal('Editar servidor' if is_server else 'Editar chave de acesso', 'server' if is_server else 'key-round', footer=footer) %}
+  <form id="connection-form" class="col" method="post" action="/settings/{{ mode }}"
+        hx-post="/settings/{{ mode }}" hx-target="#connection-error" hx-swap="innerHTML">
+    {% if is_server %}
+    <div class="field">
+      <label class="field-label" for="server">Servidor</label>
+      <select id="server" name="server" class="select input-lg" autofocus>
+        <option value="">{{ default_server }} (padrão)</option>
+        {% for s in servers %}<option value="{{ s }}"{% if values.server == s %} selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    <p class="small muted">A chave atual é testada no servidor escolhido antes de trocar.</p>
+    {% else %}
+    <div class="field">
+      <label class="field-label" for="api-key">Nova chave de acesso</label>
+      {{ ui.secret_input('api-key', 'api_key', 'key-round', 'Insira a chave fornecida pelo administrador', autofocus=true) }}
+    </div>
+    {% endif %}
+    <div id="connection-error">{% if error %}{{ ui.alert(error) }}{% endif %}</div>
+  </form>
+{% endcall %}

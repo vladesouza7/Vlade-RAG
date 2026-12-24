@@ -41,6 +41,20 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --no-default-features
 ```
 
+Se você mudou o DocMind (`frontend/`), rode na pasta `frontend/`: `uv sync --locked`, `make lint`, `make test` e `make check`.
+
+Se você mudou o Compose, valide cada perfil: `docker compose --profile dev config --quiet`.
+
+A CI roda também estes jobs:
+
+- Gate de qualidade de recuperação: `vlade-rag eval gate` (ADR-0024).
+- Retriever bm25 com `pg_search`.
+- Servidor MCP, com o MCP Inspector.
+- Verificação de licenças (ADR-0001).
+- Regras de alerta do Prometheus, com `promtool`.
+- Build do site MkDocs e das distribuições.
+- Subida do Compose no perfil `dev`, com um teste de fumaça.
+
 Se você mudou documentação:
 
 ```bash

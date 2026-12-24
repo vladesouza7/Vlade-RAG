@@ -81,6 +81,24 @@ CREATE INDEX IF NOT EXISTS vlade_graph_chunks_sha_idx
 """
 
 
+# The storages of a LightRAG instance, as ``LightRAG.finalize_storages`` lists them. Each
+# ``drop()`` deletes only the rows of the instance workspace.
+_WORKSPACE_STORAGES = (
+    "full_docs",
+    "text_chunks",
+    "full_entities",
+    "full_relations",
+    "entity_chunks",
+    "relation_chunks",
+    "entities_vdb",
+    "relationships_vdb",
+    "chunks_vdb",
+    "chunk_entity_relation_graph",
+    "llm_response_cache",
+    "doc_status",
+)
+
+
 def workspace_of(ctx: TenantContext, kb: KnowledgeBase) -> str:
     """LightRAG workspace of a base. Hex ids: no separator, no user input."""
     return f"t{ctx.tenant_id.hex}_k{kb.id.hex}"
@@ -394,6 +412,42 @@ class LightRAGGraphIndex:
         for row in rows:
             await self._delete_version(rag, pool, workspace, row["version_id"], row["generation"])
         return len(rows)
+
+    async def delete_knowledge_base(self, ctx: TenantContext, kb: KnowledgeBase) -> int:
+        """Drop every LightRAG storage of the workspace in one pass (ADR-0037).
+
+        ``adelete_by_doc_id`` per document would rebuild the entities that the documents share,
+        with LLM calls, only to drop them next. ``drop()`` deletes the rows of the workspace."""
+        workspace = workspace_of(ctx, kb)
+        pool = await self._db()
+        async with pool.acquire() as conn:
+            documents = await conn.fetchval(
+                "SELECT count(DISTINCT document_id) FROM vlade_graph_versions WHERE workspace = $1",
+                workspace,
+            )
+            chunks = await conn.fetchval(
+                "SELECT count(*) FROM vlade_graph_chunks WHERE workspace = $1", workspace
+            )
+        if not documents and not chunks:
+            return 0  # the base never reached the graph: do not start a LightRAG instance
+        rag = await self._rag(ctx, kb)
+        failed: list[str] = []
+        for name in _WORKSPACE_STORAGES:
+            storage = getattr(rag, name, None)
+            if storage is None:
+                continue
+            outcome = await storage.drop()
+            if outcome.get("status") != "success":
+                failed.append(f"{name}: {outcome.get('message', '')}")
+        if failed:
+            raise ProviderUnavailable(f"LightRAG could not drop the graph: {'; '.join(failed)}")
+        async with pool.acquire() as conn, conn.transaction():
+            await conn.execute("DELETE FROM vlade_graph_chunks WHERE workspace = $1", workspace)
+            await conn.execute("DELETE FROM vlade_graph_versions WHERE workspace = $1", workspace)
+        async with self._lock:
+            for key in [k for k in self._instances if k[0] == workspace]:
+                await self._instances.pop(key).finalize_storages()
+        return int(documents)
 
     async def search(
         self, ctx: TenantContext, kb: KnowledgeBase, text: str, *, mode: str, top_k: int

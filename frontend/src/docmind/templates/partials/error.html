@@ -1,0 +1,6 @@
+{#- An error for htmx. With a 4xx or 5xx status htmx does not swap it: static/js/app.js shows
+    data-message as a toast. With status 200 it is swapped in place. -#}
+{% import "macros.html" as ui %}
+<div class="alert danger" role="alert" data-message="{{ message }}">
+  {{ ui.icon('circle-alert') }}<div>{{ message }}</div>
+</div>

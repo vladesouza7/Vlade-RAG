@@ -1,0 +1,31 @@
+{#- Generate a wiki page (port of GenerateWikiModal.tsx). Context: slug, subject (initial theme),
+    origin ("wiki": the wiki screen, which shows the file name and opens the new page; "other":
+    the chat, which stays on its screen). The model can take minutes: the button stays busy. -#}
+{% import "macros.html" as ui %}
+{% set url = '/f/' ~ quote(slug) ~ '/wiki/generate' %}
+{% set footer %}
+<button type="button" class="btn btn-ghost" @click="DocMind.closeModal()">Cancelar</button>
+{{ ui.submit('Gerar página', 'sparkles', form='wiki-generate', busy_label='Gerando…', disabled='!subject.trim()') }}
+{% endset %}
+{% call ui.modal('Gerar página da wiki', 'feather', footer=footer, x_data={'subject': subject}|tojson) %}
+  <form id="wiki-generate" class="col" method="post" action="{{ url }}"
+        hx-post="{{ url }}" hx-target="#wiki-generate-error" hx-swap="innerHTML">
+    <input type="hidden" name="origin" value="{{ origin }}">
+    <p class="small muted">
+      O modelo da pasta lê os trechos sobre o tema e escreve uma página com citações. Uma página com o mesmo nome de arquivo é substituída.
+      Cada página faz uma chamada ao modelo e gasta créditos do provedor.
+    </p>
+    <div class="field">
+      <label class="field-label" for="wiki-subject">Tema da página</label>
+      <textarea id="wiki-subject" name="subject" class="textarea" rows="2" x-model="subject" required autofocus>{{ subject }}</textarea>
+    </div>
+    {% if origin == 'wiki' %}
+    <div class="field">
+      <label class="field-label" for="wiki-path">Nome do arquivo (opcional)</label>
+      <input id="wiki-path" name="path" class="input" maxlength="256" autocomplete="off"
+             placeholder="tema.md (sem valor, o nome vem do tema)">
+    </div>
+    {% endif %}
+    <div id="wiki-generate-error"></div>
+  </form>
+{% endcall %}

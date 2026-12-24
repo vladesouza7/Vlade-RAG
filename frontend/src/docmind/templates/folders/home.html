@@ -1,0 +1,35 @@
+{#- "/" when there is no folder to open: the server is down, the key has no folder, or the
+    first folder is still to be made. -#}
+{% extends "layout.html" %}
+{% block page_class %}narrow{% endblock %}
+{% block content %}
+{% if layout_error %}
+<div class="card">
+  {% call ui.empty('wifi-off', 'Não foi possível acessar o servidor') %}
+    <p>{{ layout_error }}</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="/">{{ ui.icon('refresh-cw') }} Tentar de novo</a>
+      <a class="btn" href="/settings">{{ ui.icon('settings') }} Revisar conexão</a>
+    </div>
+  {% endcall %}
+</div>
+{% elif not access.can('admin') %}
+<div class="card">
+  {% call ui.empty('folder-x', 'Nenhuma pasta para esta chave') %}
+    <p>Esta chave não pode criar pastas. Peça a quem administra o servidor uma pasta para você ou uma chave com o papel admin.</p>
+  {% endcall %}
+</div>
+{% else %}
+<div class="card welcome-card" style="width: 100%; max-width: 34rem; margin: 0 auto">
+  <div class="welcome-hero" style="text-align: center; padding: 2rem 1.5rem 1rem">
+    <div class="brand-mark" style="width: 3.5rem; height: 3.5rem; font-size: 1.75rem; margin: 0 auto 1rem; border-radius: var(--r-lg)">{{ ui.icon('folder-plus') }}</div>
+    <h1>Crie sua primeira pasta</h1>
+    <p class="muted" style="margin-top: 0.5rem; font-size: 1rem">Pastas organizam seus documentos por assunto. Você pode criar quantas quiser.</p>
+  </div>
+  <form class="card-pad col" style="border-top: 1px solid var(--border)" method="post" action="/folders"
+        hx-post="/folders" hx-target="#create-error" hx-swap="innerHTML">
+    {% include "folders/create_form.html" %}
+  </form>
+</div>
+{% endif %}
+{% endblock %}

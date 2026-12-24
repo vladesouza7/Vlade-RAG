@@ -16,6 +16,7 @@ from tests.conftest import World
 from vlade_rag.core.application import (
     CreateKnowledgeBase,
     DeleteDocument,
+    DeleteKnowledgeBase,
     GetIngestionStatus,
     ReindexGraph,
     Search,
@@ -149,6 +150,25 @@ async def test_delete_document_removes_it_from_the_graph(world: World) -> None:
     assert view.entities == () and view.chunks == []
 
 
+async def test_delete_knowledge_base_drops_its_graph(world: World) -> None:
+    await _setup(world)
+    await _ingest(world, "grudem.md", GRUDEM)
+    await _ingest(world, "ryrie.md", RYRIE)
+    await world.drain_jobs()
+    report = await DeleteKnowledgeBase(world.deps).execute(
+        world.admin, knowledge_base="teologia", confirm=True
+    )
+    assert report.executed and report.graph_documents == 2
+    # Same slug and same graph index, new base: the old graph must not come back.
+    await CreateKnowledgeBase(world.deps).execute(
+        world.admin, slug="teologia", name="KB", config=graph_config()
+    )
+    view = await SearchGraph(world.deps).execute(
+        world.reader, knowledge_base="teologia", text="Grudem Ryrie"
+    )
+    assert view.entities == () and view.chunks == []
+
+
 async def test_graph_hits_skip_unpublished_chunks(world: World) -> None:
     """Between the publish of a new version and its graph job, old chunks are not returned."""
     await _setup(world)
@@ -187,6 +207,48 @@ async def test_graph_failure_keeps_the_version_published(world: World) -> None:
         world.reader, knowledge_base="teologia", text="Grudem aliança", top_k=1
     )
     assert "Grudem" in result.results[0].chunk.text
+
+
+class _SearchDown(MemoryGraphIndex):
+    """A graph whose query LLM is offline: the index works, the search fails."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.searches = 0
+
+    async def search(self, *args: Any, **kwargs: Any) -> Any:
+        self.searches += 1
+        raise ProviderUnavailable("coarena returned HTTP 503: maintenance_mode")
+
+
+async def test_search_goes_on_without_a_graph_whose_provider_failed(world: World) -> None:
+    """ADR-0032, decision 14: dense and lexical still answer, and the partial result is not
+    cached, so the next query asks the graph again."""
+    await _setup(world)
+    await _ingest(world, "grudem.md", GRUDEM)
+    await world.drain_jobs()
+    down = _SearchDown()
+    world.deps.graph_index = down
+    for _ in range(2):
+        result = await Search(world.deps).execute(
+            world.reader, knowledge_base="teologia", text="Grudem aliança", top_k=1
+        )
+        assert "Grudem" in result.results[0].chunk.text
+    assert down.searches == 2  # no cache hit on the partial result
+
+
+async def test_search_fails_when_the_graph_is_the_only_retriever(world: World) -> None:
+    world.deps.graph_index = MemoryGraphIndex()
+    await CreateKnowledgeBase(world.deps).execute(
+        world.admin, slug="so-grafo", name="KB", config=graph_config(retrievers=["graph"])
+    )
+    await _ingest(world, "grudem.md", GRUDEM, slug="so-grafo")
+    await world.drain_jobs()
+    world.deps.graph_index = _SearchDown()
+    with pytest.raises(ProviderUnavailable, match="maintenance_mode"):
+        await Search(world.deps).execute(
+            world.reader, knowledge_base="so-grafo", text="Grudem", top_k=1
+        )
 
 
 async def test_graph_needs_server_and_base_support(world: World) -> None:

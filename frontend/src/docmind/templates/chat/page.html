@@ -1,0 +1,188 @@
+{#- Screen "Perguntar" (port of ChatPage.tsx and ScopeMenu.tsx). Context: page_context + cfg
+    (slug, name, documents, canWrite). The Alpine component chat() of static/js/chat.js keeps the
+    conversation; the answer streams from POST /f/{slug}/chat/stream. -#}
+{% extends "layout.html" %}
+{% import "macros.html" as ui %}
+{% import "chat/_macros.html" as chat_ui %}
+{% block page_class %}fill{% endblock %}
+{% block sidebar_extra %}{% if kb %}{{ chat_ui.history('chat', kb.slug) }}{% endif %}{% endblock %}
+
+{#- The question box. It is in the empty screen or under the conversation (two copies, one at a
+    time, through x-if): both read the same state of chat(). -#}
+{% macro composer() -%}
+<form class="composer" hx-boost="false" @submit.prevent="ask()">
+  <div class="composer-box">
+    <label for="question" class="sr-only">Sua pergunta</label>
+    <textarea id="question" x-ref="input" rows="1" placeholder="Pergunte sobre {{ kb.name }}…" x-model="question"
+              x-init="$nextTick(() => { $el.focus(); resize($el) })" @input="resize($el)"
+              @keydown.enter="if (!$event.shiftKey && !$event.isComposing) { $event.preventDefault(); ask() }"></textarea>
+    <div class="composer-bar">
+      {{ chat_ui.chip_menu('layers', 'Nível de detalhe', 'depth', 'DEPTHS') }}
+      {{ chat_ui.chip_menu('languages', 'Idioma da resposta', 'language', 'LANGUAGES') }}
+
+      <div class="chip-menu" x-data="menu" @click.outside="close()" @keydown.escape.stop="close()">
+        <button type="button" class="chip" :class="{ open: open, active: !!scope.filters, warn: !scope.ok }"
+                aria-haspopup="dialog" :aria-expanded="String(open)" title="Fontes da resposta"
+                @click="if (!open) loadDocs(); toggle()">
+          <i class="li-list-filter" aria-hidden="true"></i>
+          <span x-text="scope.ok ? scope.label : 'Nenhum arquivo'"></span>
+          <i class="li-chevron-down chev" aria-hidden="true"></i>
+        </button>
+        <div class="menu chip-list up scope-menu" role="dialog" aria-label="Fontes da resposta" x-show="open" x-cloak>
+          <div class="menu-title">Arquivos usados nas respostas</div>
+          <template x-if="files.length === 0">
+            <p class="small muted scope-note">Todos os arquivos da pasta são usados. Arquivos enviados por esta tela podem ser escolhidos aqui.</p>
+          </template>
+          <template x-if="files.length > 0">
+            <div>
+              <div class="scope-actions">
+                <button type="button" class="link-btn" @click="excluded = []">Marcar todos</button>
+                <button type="button" class="link-btn" @click="excluded = files.map((d) => d.file)">Desmarcar todos</button>
+              </div>
+              <div class="scope-files">
+                <template x-for="d in files" :key="d.id">
+                  <label class="scope-file">
+                    <input type="checkbox" :checked="!excluded.includes(d.file)" @change="toggleFile(d.file)">
+                    <span class="truncate grow" :title="nameOf(d.id, d.title)" x-text="nameOf(d.id, d.title)"></span>
+                    <small class="muted" x-show="d.status !== 'published'" x-text="d.status || 'sem versão'"></small>
+                  </label>
+                </template>
+              </div>
+              <p class="small muted scope-note" x-show="others > 0"
+                 x-text="DocMind.plural(others, 'arquivo enviado', 'arquivos enviados') + ' por outros meios entra' + (others === 1 ? '' : 'm') + ' só quando todos acima estão marcados.'"></p>
+              <p class="small danger-text scope-note" x-show="!scope.ok">Marque pelo menos um arquivo.</p>
+            </div>
+          </template>
+          <div class="menu-sep"></div>
+          <div class="menu-title">Filtro OKF</div>
+          <p class="small muted scope-note">Com um valor, a resposta usa só documentos OKF com esse campo. Um documento sem cabeçalho OKF fica fora.</p>
+          <div class="scope-okf">
+            <label><span>type</span><input class="input" placeholder="concept" x-model="okf.type"></label>
+            <label><span>status</span><input class="input" placeholder="stable" x-model="okf.status"></label>
+          </div>
+        </div>
+      </div>
+
+      <span class="grow"></span>
+      <template x-if="loading">
+        <button type="button" class="send-btn stop" @click="stop()" aria-label="Parar" title="Parar">
+          <i class="li-square" aria-hidden="true"></i>
+        </button>
+      </template>
+      <template x-if="!loading">
+        <button type="submit" class="send-btn" :disabled="!question.trim()" aria-label="Perguntar" title="Perguntar (Enter)">
+          <i class="li-arrow-up" aria-hidden="true"></i>
+        </button>
+      </template>
+    </div>
+  </div>
+</form>
+{%- endmacro %}
+
+{% block content %}
+{% if not kb %}
+<div class="chat-empty">{{ ui.alert(layout_error or 'Essa pasta não existe mais.') }}</div>
+{% else %}
+<div class="chat" :class="{ empty: messages.length === 0 }" x-data='chat({{ cfg|tojson }})'
+     @cite.prevent="showSource($event)">
+  <template x-if="messages.length === 0">
+    <div class="chat-empty">
+      <h1 class="chat-greet">
+        <span class="greet-mascot">{{ ui.mascot(64) }}</span>
+        O que você quer saber?
+      </h1>
+      {% if cfg.documents == 0 %}
+      <div class="alert warning" role="status">
+        {{ ui.icon('circle-alert') }}
+        <div class="grow"><b>Esta pasta ainda não tem documentos.</b> Envie arquivos primeiro para que eu possa responder.</div>
+        <a class="btn btn-sm btn-primary" href="/f/{{ quote(kb.slug) }}/docs">{{ ui.icon('upload') }}Enviar documentos</a>
+      </div>
+      {% endif %}
+      {{ composer() }}
+      {% if cfg.documents > 0 %}
+      <div class="starters">
+        <template x-for="s in STARTERS" :key="s.text">
+          <button type="button" class="starter" @click="fill(s.text)">
+            <i :class="s.icon" aria-hidden="true"></i><span x-text="s.title"></span>
+          </button>
+        </template>
+      </div>
+      {% endif %}
+    </div>
+  </template>
+
+  <template x-if="messages.length > 0">
+    <div class="chat-scroll" x-ref="scroll" aria-live="polite">
+      <div class="chat-inner">
+        <template x-for="(m, i) in messages" :key="i">
+          <div class="msg" :class="m.role">
+            <template x-if="m.role === 'user'">
+              <div class="bubble"><span class="sr-only">Você perguntou:</span><span x-text="m.text"></span></div>
+            </template>
+            <template x-if="m.role === 'assistant'">
+              <div class="msg-body" :data-msg="i">
+                <span class="sr-only">Resposta:</span>
+                <template x-if="m.text && !provisional(m, i)">
+                  <div class="answer md" :class="{ 'muted-answer': m.grounded === false }" x-html="DocMind.richText(m.text)"></div>
+                </template>
+                <template x-if="!(m.text && !provisional(m, i)) && busyLast(i)">
+                  <div class="thinking" role="status"><span class="thinking-text">Pensando…</span></div>
+                </template>
+
+                <div class="small muted" x-show="m.stopped">Resposta interrompida.</div>
+                <template x-if="m.error">
+                  <div class="alert danger" role="alert">
+                    {{ ui.icon('circle-alert') }}
+                    <div class="grow" x-text="m.error"></div>
+                    <button type="button" class="btn btn-sm" @click="retry(i)" :disabled="loading">{{ ui.icon('refresh-cw') }}Tentar de novo</button>
+                  </div>
+                </template>
+
+                <template x-if="m.citations && m.citations.length > 0 && !busyLast(i)">
+                  <div class="sources">
+                    <div class="sources-title">{{ ui.icon('book-open') }}Fontes</div>
+                    <div class="source-grid">
+                      <template x-for="c in m.citations" :key="c.index + '-' + c.chunk_id">
+                        <div class="source-card" :id="'src-' + i + '-' + c.index" :title="nameOf(c.document_id, c.document_title)">
+                          <span class="source-num" x-text="c.index"></span>
+                          <span class="grow">
+                            <b class="truncate"><span x-text="nameOf(c.document_id, c.document_title)"></span><span class="muted" x-show="c.page != null" x-text="' · p. ' + c.page"></span></b>
+                          </span>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+                </template>
+
+                <template x-if="m.text && !busyLast(i)">
+                  <div class="msg-tools">
+                    <button type="button" class="icon-btn sm" aria-label="Copiar resposta" title="Copiar" @click="copy(m.text)">
+                      {{ ui.icon('copy') }}
+                    </button>
+                    <button type="button" class="icon-btn sm" aria-label="Perguntar de novo" title="Perguntar de novo" @click="retry(i)" :disabled="loading">
+                      {{ ui.icon('refresh-cw') }}
+                    </button>
+                    <template x-if="canSaveToWiki(m, i)">
+                      <button type="button" class="icon-btn sm" aria-label="Salvar na wiki" title="Salvar na wiki: gera uma página sobre esta pergunta"
+                              data-wiki-save @click="saveToWiki(i)" :disabled="loading">
+                        {{ ui.icon('book-marked') }}
+                      </button>
+                    </template>
+                    <span class="answer-meta ok" x-show="m.grounded === true">{{ ui.icon('shield-check') }}<span x-text="DocMind.plural((m.citations && m.citations.length) || 1, 'fonte', 'fontes')"></span></span>
+                    <span class="answer-meta warn" x-show="m.grounded === false && !m.social">{{ ui.icon('circle-alert') }}Fora dos documentos</span>
+                    <span class="answer-meta" x-show="m.details" :title="m.details">{{ ui.icon('info') }}</span>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+  </template>
+  <template x-if="messages.length > 0">
+    {{ composer() }}
+  </template>
+</div>
+{% endif %}
+{% endblock %}

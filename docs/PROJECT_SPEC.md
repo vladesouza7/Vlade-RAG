@@ -25,7 +25,7 @@ O framework troca componentes por configuração: provedor de LLM, modelo de emb
 - Fluxo de consulta linear e fluxo de consulta em LangGraph.
 - Flows Kestra para operação.
 - Avaliação com métricas de recuperação e RAGAS.
-- Observabilidade com OpenTelemetry, Langfuse e a stack LGTM.
+- Observabilidade com OpenTelemetry, Arize Phoenix e a stack LGTM.
 - Arquivos Docker Compose com os perfis `dev`, `staging` e `prod`.
 - Agent Skill `skills/vlade-rag/` para clientes MCP.
 
@@ -42,7 +42,7 @@ O framework troca componentes por configuração: provedor de LLM, modelo de emb
 | Ator | Descrição |
 |---|---|
 | **Desenvolvedor integrador** | Usa o Vlade-RAG como biblioteca ou como serviço em uma aplicação própria. |
-| **Operador** | Implanta, monitora e mantém o Vlade-RAG. Usa Kestra, Grafana e Langfuse. |
+| **Operador** | Implanta, monitora e mantém o Vlade-RAG. Usa Kestra, Grafana e Arize Phoenix. |
 | **Administrador de tenant** | Gerencia as bases de conhecimento, os documentos e as chaves de API de um tenant. |
 | **Usuário final** | Faz perguntas por uma aplicação cliente. O usuário final não acessa o Vlade-RAG diretamente. |
 | **Agente de IA** | Um cliente MCP, por exemplo Claude Code ou Hermes Agent. O agente consulta as bases pelo servidor MCP. |
@@ -65,7 +65,10 @@ O framework troca componentes por configuração: provedor de LLM, modelo de emb
 | UC-11 | Avaliar a qualidade de uma base | Operador | Kestra, CLI, MCP |
 | UC-12 | Trocar um componente por configuração | Desenvolvedor integrador | Configuração |
 | UC-13 | Acrescentar um adapter por plugin | Desenvolvedor integrador, Contribuidor | Entry point Python |
-| UC-14 | Monitorar o sistema | Operador | Grafana, Langfuse |
+| UC-14 | Monitorar o sistema | Operador | Grafana, Arize Phoenix |
+| UC-15 | Apagar uma base de conhecimento | Administrador de tenant | API |
+| UC-16 | Explorar o grafo de conhecimento | Desenvolvedor integrador, Agente de IA | API, MCP |
+| UC-17 | Ler, gravar e sintetizar páginas da wiki OKF | Administrador de tenant, Agente de IA | API, MCP |
 
 ## 5. Requisitos funcionais
 
@@ -122,6 +125,7 @@ O framework troca componentes por configuração: provedor de LLM, modelo de emb
 |---|---|
 | RF-40 | A exclusão de um documento deve apagar as versões, os chunks, os vetores, as entradas de cache e o arquivo original. |
 | RF-41 | A exclusão de um tenant deve apagar todos os dados do tenant. |
+| RF-43 | A exclusão de uma base de conhecimento deve apagar todos os dados da base. Os dados são os documentos, as versões, os chunks, os vetores e o espaço de embeddings ativo. Também são os arquivos originais, o grafo, as páginas da wiki e as entradas de cache. Sem confirmação, a exclusão deve mostrar só uma prévia. Com um job ativo na base, a exclusão deve falhar com `conflict` (ADR-0037). |
 | RF-42 | O registro de consultas deve guardar o hash da consulta por padrão. A configuração do tenant pode ativar o registro do texto da consulta. |
 
 ### 5.6. Interfaces
@@ -150,21 +154,28 @@ O framework troca componentes por configuração: provedor de LLM, modelo de emb
 | RF-72 | Cada relatório de avaliação deve registrar a configuração completa usada. |
 | RF-73 | A CI deve falhar se uma métrica de recuperação cai mais que o limite configurado. |
 
+### 5.9. Conhecimento estruturado
+
+| ID | Requisito |
+|---|---|
+| RF-80 | O sistema pode indexar um grafo de conhecimento por base com o LightRAG, desligado por padrão (ADR-0032). A API deve oferecer busca no grafo e reindexação do grafo, e a reindexação deve pedir confirmação. |
+| RF-81 | O sistema pode guardar páginas da wiki no formato OKF v0.2 por base (ADR-0033). A API deve listar, ler, gravar, validar (`lint`) e sintetizar páginas. A síntese deve gerar citações das fontes. |
+
 ## 6. Requisitos não funcionais
 
-As metas abaixo são as metas da versão 1. O benchmark da fase 3 valida as metas de latência e de vazão. Se o benchmark mostra que uma meta não é realista, um ADR muda a meta.
+As metas abaixo são as metas da versão 1. O benchmark da fase 3 valida as metas de latência e de vazão. Se o benchmark mostra que uma meta não é realista, um ADR muda a meta. O ADR-0020 registra as metas ajustadas depois do benchmark.
 
 | ID | Requisito | Meta v1 | Como medir |
 |---|---|---|---|
-| RNF-01 | Latência p95 de `search`, sem reranking, base com 1 milhão de chunks | ≤ 300 ms | Benchmark com `k6` no perfil `staging` |
-| RNF-02 | Latência p95 de `search`, com reranking de 50 candidatos | ≤ 1 s | Benchmark com `k6` |
+| RNF-01 | Latência p95 de `search`, sem reranking e sem o tempo do provedor de embeddings remoto, base com 1 milhão de chunks | ≤ 300 ms | Benchmark no perfil `staging`, sem o provedor de embeddings remoto |
+| RNF-02 | Latência p95 de `search`, com reranking de 50 candidatos | ≤ 2,5 s com reranker por API. ≤ 1 s com reranker local | Benchmark com `k6`. A meta local fica sem prova até a tarefa 5.19 |
 | RNF-03 | Tempo até o primeiro token em `query` com streaming, sem o tempo do LLM remoto | ≤ 1,5 s | Spans OpenTelemetry |
-| RNF-04 | Vazão de ingestão por worker, sem o tempo de embeddings | ≥ 50 páginas por segundo | Benchmark de ingestão |
+| RNF-04 | Vazão de ingestão por worker, sem o tempo de embeddings, para documentos de cerca de 100 páginas | ≥ 50 páginas por segundo | Benchmark de ingestão. A tarefa 5.16 mede documentos curtos depois da redução de transações |
 | RNF-05 | Cobertura de testes dos módulos `core`, `retrieval` e `ingestion` | ≥ 85% | `pytest --cov` na CI |
 | RNF-06 | Disponibilidade da API em produção | ≥ 99,5% por mês | Prometheus |
 | RNF-07 | Vazamento de dados entre tenants | Zero | Teste de isolamento na CI |
 | RNF-08 | Licenças das dependências do núcleo | Só licenças permissivas (ADR-0001) | Verificação de licenças na CI |
-| RNF-09 | Plataformas com wheel do motor Rust | Linux x86_64 e aarch64, macOS x86_64 e arm64, Windows x86_64 | CI de release |
+| RNF-09 | Plataformas com wheel do motor Rust | Linux x86_64 e aarch64, macOS x86_64 e arm64, Windows x86_64 | CI de release. Meta suspensa pelo ADR-0035 |
 | RNF-10 | Versões de Python | 3.12 e 3.13 | Matriz da CI |
 | RNF-11 | Memória do perfil `dev` | ≤ 3 GB de RAM, sem o Ollama | `docker stats` |
 

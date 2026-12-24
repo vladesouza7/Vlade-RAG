@@ -1,0 +1,62 @@
+/* Documents screen (ported from DocMind). */
+@layer components {
+  /* ---------- Documents ---------- */
+
+  .doc-list { list-style: none; margin: 0; padding: 0; }
+  .doc { display: flex; align-items: center; gap: 0.875rem; padding: 0.875rem 1.25rem; border-bottom: 1px solid var(--border); transition: background var(--t); }
+  .doc:last-child { border-bottom: 0; }
+  .doc:hover { background: var(--surface-2); }
+  .file-ico { width: 2.75rem; height: 2.75rem; border-radius: var(--r); display: grid; place-items: center; flex-shrink: 0; font-size: 1.375rem; background: var(--brand-soft); color: var(--brand-text); }
+  .file-ico.pdf { background: var(--danger-soft); color: var(--danger); }
+  .file-ico.word { background: var(--info-soft); color: var(--info); }
+  .file-ico.sheet { background: var(--success-soft); color: var(--success); }
+  .file-ico.image, .file-ico.web { background: var(--warning-soft); color: var(--warning); }
+  .doc-name { color: var(--heading); font-weight: 600; }
+  .doc-meta { color: var(--muted); font-size: 0.8125rem; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
+  .doc-actions { display: flex; gap: 0.25rem; }
+  @media (max-width: 40rem) {
+    .doc { flex-wrap: wrap; }
+    .doc-actions { width: 100%; justify-content: flex-end; }
+  }
+  /* ---------- Documentos (estilo limpo) ---------- */
+  .docs-page { display: flex; flex-direction: column; gap: 1rem; max-width: 56rem; width: 100%; margin: 0 auto; }
+  .dropline { display: flex; align-items: center; justify-content: center; gap: 0.625rem; width: 100%; padding: 1.125rem; border: 1.5px dashed var(--border-strong); border-radius: var(--r-lg); background: transparent; color: var(--muted); font: inherit; font-size: 0.9375rem; cursor: pointer; transition: border-color var(--t), background var(--t), color var(--t); }
+  .dropline i { font-size: 1.25rem; }
+  .dropline:hover:not(:disabled), .dropline.over { border-color: var(--brand); color: var(--brand-text); background: var(--brand-soft); }
+  .dropline.over { padding: 2.5rem; }
+  .docs-empty { color: var(--muted); text-align: center; padding: 2rem 0; }
+
+  .docs-page .doc-list { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+  .docs-page .doc { gap: 0.875rem; padding: 0.75rem 0.875rem 0.75rem 1rem; }
+  .docs-page .doc:hover { background: var(--surface-2); }
+  .docs-page .file-ico { width: 2.375rem; height: 2.375rem; font-size: 1.1875rem; }
+  .doc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; font: inherit; }
+  .doc-main .doc-name { max-width: 100%; font-size: 0.9375rem; }
+  .doc-main:hover .doc-name { color: var(--brand-text); }
+  .doc-meta { color: var(--muted); font-size: 0.8125rem; }
+  .docs-page .doc-actions { opacity: 0; transition: opacity var(--t); }
+  .docs-page .doc:hover .doc-actions, .docs-page .doc:focus-within .doc-actions { opacity: 1; }
+  @media (hover: none) { .docs-page .doc-actions { opacity: 1; } }
+  @media (max-width: 40rem) { .docs-page .status { display: none; } }
+  /* ---------- Documentos: filtro e renomear ---------- */
+  .doc-filters { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+  .doc-filter { display: inline-flex; align-items: center; gap: 0.4rem; height: 2rem; padding: 0 0.875rem; border: 1px solid var(--border); border-radius: var(--r-full); background: var(--surface); font: inherit; font-size: 0.8125rem; font-weight: 550; color: var(--text); cursor: pointer; transition: background var(--t), color var(--t), border-color var(--t); }
+  .doc-filter:hover { border-color: var(--border-strong); color: var(--heading); }
+  .doc-filter[aria-pressed='true'] { background: var(--heading); border-color: var(--heading); color: var(--bg); }
+  .doc-filter .n { opacity: 0.65; font-variant-numeric: tabular-nums; }
+  .doc-rename { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.25rem; }
+  .rename-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.125rem; height: 2.375rem; padding: 0 0.75rem; border: 1px solid var(--brand); border-radius: var(--r-sm); background: var(--surface); box-shadow: 0 0 0 3px var(--brand-soft); }
+  .rename-field input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--heading); outline: none; }
+  .rename-ext { flex-shrink: 0; color: var(--muted); font-weight: 600; }
+  /* ---------- Documents: upload errors and per-file upload state ---------- */
+  .upload-errors { margin: 0.25rem 0 0; padding-left: 1.1rem; list-style: disc; }
+  .upload-queue { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+  .upload-queue li { display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 1rem; border-bottom: 1px solid var(--border); font-size: 0.875rem; color: var(--heading); }
+  .upload-queue li:last-child { border-bottom: 0; }
+  .upload-queue li > i { font-size: 1.0625rem; color: var(--muted); }
+  .upload-queue .upload-size { color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
+  .upload-queue .upload-state { color: var(--muted); font-size: 0.8125rem; white-space: nowrap; min-width: 5.5rem; text-align: right; }
+  .upload-queue li.sending > i, .upload-queue li.sending .upload-state { color: var(--warning); }
+  .upload-queue li.sent > i, .upload-queue li.sent .upload-state { color: var(--success); }
+  .upload-queue li.failed > i, .upload-queue li.failed .upload-state { color: var(--danger); }
+}

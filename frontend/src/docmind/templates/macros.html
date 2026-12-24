@@ -1,0 +1,70 @@
+{# Shared markup. Import with: {% import "macros.html" as ui %} #}
+
+{% macro icon(name, cls="") -%}
+<i class="li-{{ name }}{% if cls %} {{ cls }}{% endif %}" aria-hidden="true"></i>
+{%- endmacro %}
+
+{% macro alert(text, tone="danger", title="") -%}
+<div class="alert {{ tone }}" role="{{ 'alert' if tone == 'danger' else 'status' }}">
+  {{ icon('circle-alert' if tone in ('danger', 'warning') else 'info') }}
+  <div>{% if title %}<b>{{ title }}</b> {% endif %}{{ text }}</div>
+</div>
+{%- endmacro %}
+
+{#- An empty state with an icon, a title and text; the caller block goes into the actions. -#}
+{% macro empty(icon_name, title) -%}
+<div class="empty">
+  <div class="empty-ico">{{ icon(icon_name) }}</div>
+  <h2>{{ title }}</h2>
+  {%- if caller %}{{ caller() }}{% endif %}
+</div>
+{%- endmacro %}
+
+{#- A modal for #modal. The caller block is the body; put the <form id="..."> in it and give the
+    submit button of the footer form="...". Close: Escape, the X, the backdrop or any element
+    with @click="DocMind.closeModal()". x_data: an Alpine object for the body and the footer
+    (a value, escaped into a single-quoted attribute: build it with |tojson). -#}
+{% macro modal(title, icon_name, tone="", size="", footer="", x_data="") -%}
+<div class="modal-backdrop" @mousedown.self="DocMind.closeModal()">
+  <div class="modal {{ size }}" role="dialog" aria-modal="true" aria-labelledby="modal-title"
+       {% if x_data %}x-data='{{ x_data }}'{% endif %}
+       x-init="$nextTick(() => { const f = $el.querySelector('[autofocus]'); if (f) f.focus() })">
+    <div class="modal-head">
+      <h2 id="modal-title" class="{{ tone }}">{{ icon(icon_name) }}<span class="truncate">{{ title }}</span></h2>
+      <button type="button" class="icon-btn" aria-label="Fechar" @click="DocMind.closeModal()">{{ icon('x') }}</button>
+    </div>
+    <div class="modal-body">{{ caller() }}</div>
+    {% if footer %}<div class="modal-foot">{{ footer }}</div>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{#- A password field with a show/hide button (Alpine). -#}
+{% macro secret_input(id, name, icon_name, placeholder, autocomplete="off", autofocus=false) -%}
+<div class="input-icon" x-data="{ show: false }">
+  {{ icon(icon_name) }}
+  <input id="{{ id }}" name="{{ name }}" class="input input-lg" :type="show ? 'text' : 'password'" type="password"
+         placeholder="{{ placeholder }}" autocomplete="{{ autocomplete }}" spellcheck="false" required
+         style="padding-right: 3rem"{% if autofocus %} autofocus{% endif %}>
+  <button type="button" class="icon-btn" @click="show = !show" :aria-label="show ? 'Ocultar' : 'Exibir'" :title="show ? 'Ocultar' : 'Exibir'">
+    <i class="li-eye" :class="{ 'li-eye': !show, 'li-eye-off': show }" aria-hidden="true"></i>
+  </button>
+</div>
+{%- endmacro %}
+
+{#- A submit button that shows a spinner while htmx sends its form (the form gets .htmx-request;
+    a button outside the form, with form="id", gets the spinner through .busy, see app.js).
+    form: id of the form. disabled: true, or an Alpine expression string for :disabled. -#}
+{% macro submit(label, icon_name="", variant="primary", size="", block=false, busy_label="", form="", disabled=false) -%}
+<button type="submit" class="btn btn-{{ variant }}{% if size %} btn-{{ size }}{% endif %}{% if block %} btn-block{% endif %}"
+        {%- if form %} form="{{ form }}"{% endif %}
+        {%- if disabled is string %} :disabled="{{ disabled }}"{% elif disabled %} disabled{% endif %}>
+  {% if icon_name %}<i class="li-{{ icon_name }} when-idle" aria-hidden="true"></i>{% endif %}
+  <i class="li-loader-circle spin when-busy" aria-hidden="true"></i>
+  <span{% if busy_label %} class="when-idle"{% endif %}>{{ label }}</span>{% if busy_label %}<span class="when-busy">{{ busy_label }}</span>{% endif %}
+</button>
+{%- endmacro %}
+
+{% macro mascot(size) -%}
+<span class="mascot-box" style="width: {{ size }}px; height: {{ size }}px" x-data="mascot({{ size }})" x-html="html"></span>
+{%- endmacro %}

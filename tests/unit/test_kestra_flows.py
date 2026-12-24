@@ -98,6 +98,7 @@ def test_backup_dumps_the_database_and_copies_the_bucket() -> None:
     commands = text_of(data).lower()
     assert "pg_dump" in commands
     assert "aws s3 cp" in commands
-    assert "mc mirror" in commands
+    assert "aws s3 sync" in commands
+    assert "minio" not in commands
     assert "/v1/" not in commands
     assert data["triggers"][0]["disabled"] is True

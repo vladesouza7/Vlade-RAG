@@ -4,7 +4,7 @@ Framework open source de Retrieval-Augmented Generation (RAG), modular e extens�
 
 O Vlade-RAG não é um chatbot. O Vlade-RAG entrega um núcleo reutilizável para ingestão, indexação, recuperação, geração e avaliação. Uma aplicação usa esse núcleo e troca provedores por configuração: LLM, embeddings, reranker, banco vetorial, estratégia de chunking e fontes de documentos.
 
-> **Situação:** fase 1 (núcleo mínimo) implementada. O framework ingere documentos, busca com recuperação híbrida e responde com citações, pela biblioteca Python, pela API REST e pela CLI. Veja o [roadmap](docs/ROADMAP.md).
+> **Situação:** as fases 0 e 4 estão concluídas, e as fases 1, 2, 3, 5 e 6 estão em andamento (ainda sem release `1.0.0`). O framework ingere documentos, busca com recuperação híbrida (vetorial, lexical, fuzzy, bm25 e grafo), reranking, wiki OKF e grafo de conhecimento opcionais, e responde com citações. O acesso é pela biblioteca Python, pela API REST, pelo servidor MCP, pela CLI e pela interface web DocMind. Veja o [roadmap](docs/ROADMAP.md).
 
 ## Para quem
 
@@ -18,7 +18,7 @@ O Vlade-RAG não é um chatbot. O Vlade-RAG entrega um núcleo reutilizável par
 ## Arquitetura em resumo
 
 ```text
-Interfaces       API REST · Servidor MCP · CLI · Worker
+Interfaces       API REST · Servidor MCP · CLI · Worker · DocMind (interface web)
 Orquestração     Pipeline linear (padrão) · LangGraph · Kestra (operação)
 Aplicação        Casos de uso
 Domínio          Entidades e ports
@@ -84,9 +84,19 @@ O caminho recomendado usa provedores remotos de modelos (OpenRouter, OpenCode, O
 
 A base usa a configuração de `VLADE_DEFAULT_KB_CONFIG`. Para mudar só uma parte numa base, envie o campo `config` com os campos que mudam, por exemplo `{"generation": {"model": "outro/modelo"}}`. Os arquivos em [`deploy/examples/`](deploy/examples/) têm exemplos completos.
 
-A imagem padrão lê texto, Markdown e HTML. Para PDF e DOCX, instale o extra `docling`.
+A imagem padrão lê texto, Markdown, HTML, PDF e DOCX. Para PDF e DOCX, ela usa os parsers leves do extra `lite-parsers`, sem modelos de layout (ADR-0034). Um PDF sem camada de texto recebe `invalid_argument`. Para OCR e para preservar tabelas e colunas, instale o extra `docling`.
 
 A documentação interativa da API fica em `http://127.0.0.1:8000/docs` fora do ambiente `prod`. Se a porta 8000 já estiver em uso, mude `VLADE_API_HOST_PORT` no `.env`.
+
+### Interface web (DocMind)
+
+O DocMind é a interface web da API: pastas, documentos, perguntas, busca de trechos, wiki e grafo. Defina `DOCMIND_SECRET_KEY` no `.env` e suba o perfil `docmind`:
+
+```bash
+docker compose --profile dev --profile docmind up -d --build
+```
+
+O DocMind responde em `http://127.0.0.1:8088`. Veja o [README do DocMind](frontend/README.md).
 
 ### Modelos locais com Ollama (opcional)
 
@@ -167,6 +177,7 @@ O analisador de Markdown guarda o frontmatter OKF nos metadados do documento. O 
 |---|---|
 | `packages/python/` | Pacote `vlade-rag` |
 | `packages/rust/vlade_rag_core/` | Motor nativo `vlade-rag-core` |
+| `frontend/` | Interface web DocMind (FastAPI, htmx, Alpine.js, Tailwind CSS) |
 | `tests/` | Testes de unidade, contrato, integração e ponta a ponta |
 | `deploy/` | Compose, Dockerfiles, PostgreSQL |
 | `docs/` | Especificação, arquitetura, MCP, roadmap, ADRs e guias de operação |
@@ -179,6 +190,8 @@ O analisador de Markdown guarda o frontmatter OKF nos metadados do documento. O 
 | [`VLADE-RAG.md`](VLADE-RAG.md) | Especificação mestre |
 | [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md) | Requisitos |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Arquitetura |
+| [`docs/ARCHITECTURE-C4.md`](docs/ARCHITECTURE-C4.md) | Arquitetura no modelo C4 |
+| [`docs/GUIA-INICIANTE.md`](docs/GUIA-INICIANTE.md) | Guia para iniciantes, com um exemplo de uso |
 | [`docs/MCP_SPEC.md`](docs/MCP_SPEC.md) | Contrato do servidor MCP |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Fases e situação |
 | [`docs/adr/`](docs/adr/README.md) | Decisões de arquitetura |

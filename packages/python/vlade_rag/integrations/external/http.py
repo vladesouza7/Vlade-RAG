@@ -54,10 +54,16 @@ class ProviderHttpClient:
         await asyncio.sleep(self.backoff * (2**attempt) * (0.5 + random.random()))  # noqa: S311
 
     async def post_json(self, path: str, payload: Mapping[str, Any]) -> Any:
+        return await self._json("POST", path, payload)
+
+    async def get_json(self, path: str) -> Any:
+        return await self._json("GET", path, None)
+
+    async def _json(self, method: str, path: str, payload: Mapping[str, Any] | None) -> Any:
         last: Exception | None = None
         for attempt in range(self.retries + 1):
             try:
-                response = await self.client.post(path, json=payload)
+                response = await self.client.request(method, path, json=payload)
             except httpx2.TransportError as exc:
                 last = ProviderUnavailable(f"{self.provider} is unreachable: {exc!r}")
             else:

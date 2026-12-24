@@ -1,0 +1,11 @@
+{#- Shared markup of the graph screen. Import with: {% import "graph/macros.html" as g %} -#}
+
+{#- Description of an entity or relation (port of Description.tsx): LightRAG joins with <SEP> the
+    descriptions from different chunks; each part goes on its own line. parts: description_parts. -#}
+{% macro description(parts, cls="") -%}
+{%- if parts|length == 1 -%}
+<div{% if cls %} class="{{ cls }}"{% endif %}>{{ parts[0] }}</div>
+{%- elif parts -%}
+<ul class="graph-desc{% if cls %} {{ cls }}{% endif %}">{% for p in parts %}<li>{{ p }}</li>{% endfor %}</ul>
+{%- endif -%}
+{%- endmacro %}

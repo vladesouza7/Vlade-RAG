@@ -1,0 +1,35 @@
+{#- Read a document: its data and the text the server read from the file. Context: slug, doc (with
+    text), kind (routes/docs.py file_kind), metadata_json. The title is the name given in this
+    browser, when there is one (docmind.docNames.<slug>). The markup is the one of ui.modal, with
+    a title that Alpine fills. -#}
+{% import "macros.html" as ui %}
+{% set status = doc.status %}
+<div class="modal-backdrop" @mousedown.self="DocMind.closeModal()">
+  <div class="modal lg" role="dialog" aria-modal="true" aria-labelledby="modal-title"
+       x-data='{{ {"slug": slug, "id": doc.id|string, "title": doc.title}|tojson }}'>
+    <div class="modal-head">
+      <h2 id="modal-title">{{ ui.icon(kind.icon) }}<span class="truncate" x-text="DocMind.docNames.nameOf(slug, id, title)">{{ doc.title }}</span></h2>
+      <button type="button" class="icon-btn" aria-label="Fechar" @click="DocMind.closeModal()">{{ ui.icon('x') }}</button>
+    </div>
+    <div class="modal-body">
+      <dl class="dl">
+        <dt>Situação</dt>
+        <dd>
+          {% if status == 'published' %}<span class="badge success">Pronto para perguntas</span>
+          {% elif status == 'failed' %}<span class="badge danger">Falhou</span>
+          {% else %}<span class="badge warning">Processando</span>{% endif %}
+        </dd>
+        <dt>Tipo</dt><dd>{{ doc.mime_type }}</dd>
+        <dt>Atualizado</dt><dd>{{ doc.updated_at|when }}</dd>
+        {% if doc.external_id %}<dt>Código</dt><dd>{{ doc.external_id }}</dd>{% endif %}
+        {% if metadata_json %}<dt>Informações extras</dt><dd class="mono">{{ metadata_json }}</dd>{% endif %}
+        <dt>Código do documento</dt><dd class="mono">{{ doc.id }}</dd>
+      </dl>
+      <div class="col-sm">
+        <h3>Conteúdo lido do arquivo</h3>
+        <div class="reader">{{ doc.text or 'Este arquivo não tem texto que possa ser lido (por exemplo, uma imagem).' }}</div>
+        {% if doc.truncated %}<span class="small muted">Mostrando só o começo do texto.</span>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>

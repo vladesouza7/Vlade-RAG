@@ -1,0 +1,13 @@
+{#- Rebuild the graph of the folder (admin). Context: slug, preview (the dry run of the server:
+    documents, jobs). The answer of the POST closes the modal and starts the progress card. -#}
+{% import "macros.html" as ui %}
+{% set url = '/f/' ~ quote(slug) ~ '/graph/reindex' %}
+{% set footer %}
+<button type="button" class="btn btn-ghost" @click="DocMind.closeModal()">Cancelar</button>
+{{ ui.submit('Remontar', 'rotate-ccw', form='graph-reindex-form', disabled=not preview.documents) }}
+{% endset %}
+{% call ui.modal('Remontar o grafo?', 'rotate-ccw', footer=footer) %}
+  <p>O servidor vai extrair de novo o grafo de {{ preview.documents|plural('documento', 'documentos') }}, uma tarefa por documento.</p>
+  <p class="small muted">O modelo de extração lê cada trecho de novo e gasta créditos do provedor.</p>
+  <form id="graph-reindex-form" method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none"></form>
+{% endcall %}

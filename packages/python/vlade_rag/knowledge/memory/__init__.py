@@ -34,6 +34,7 @@ from vlade_rag.core.domain import (
     JobStatus,
     KnowledgeBase,
     KnowledgeBaseConfig,
+    KnowledgeBaseDeletionReport,
     Metadata,
     MetadataFilter,
     MissingVectors,
@@ -584,6 +585,57 @@ class MemoryKnowledgeRepository:
             kb = data.kbs[doc.knowledge_base_id]
             data.kbs[kb.id] = replace(kb, epoch=kb.epoch + 1, updated_at=_now())
         return report, keys
+
+    async def delete_knowledge_base(
+        self, ctx: TenantContext, kb_id: UUID, *, dry_run: bool
+    ) -> KnowledgeBaseDeletionReport:
+        data = self.store.data(ctx)
+        kb = await self.get_knowledge_base_by_id(ctx, kb_id)
+        doc_ids = {d.id for d in data.documents.values() if d.knowledge_base_id == kb_id}
+        versions = [v for v in data.versions.values() if v.document_id in doc_ids]
+        chunk_ids = [c.id for c in data.chunks.values() if c.knowledge_base_id == kb_id]
+        embeddings = sum(
+            1 for vectors in data.vectors.values() for cid in chunk_ids if cid in vectors
+        )
+        jobs = [j for j in data.jobs.values() if j.knowledge_base_id == kb_id]
+        active = sum(1 for j in jobs if j.status in (JobStatus.PENDING, JobStatus.RUNNING))
+        if not dry_run:
+            if active:
+                raise Conflict(
+                    f"Knowledge base '{kb.slug}' has {active} pending or running jobs. "
+                    "Wait until they finish and try again."
+                )
+            for cid in chunk_ids:
+                data.chunks.pop(cid, None)
+                data.published.discard(cid)
+                for vectors in data.vectors.values():
+                    vectors.pop(cid, None)
+            for v in versions:
+                data.versions.pop(v.id, None)
+                data.version_times.pop(v.id, None)
+                data.superseded_times.pop(v.id, None)
+            for doc_id in doc_ids:
+                data.documents.pop(doc_id, None)
+            for job in jobs:
+                data.jobs.pop(job.id, None)
+                self.store.leases.pop(job.id, None)
+            del data.kbs[kb_id]
+            space_id = kb.active_embedding_space_id
+            if space_id in data.spaces:
+                data.spaces[space_id] = replace(data.spaces[space_id], status=SpaceStatus.RETIRED)
+                created, _ = data.space_times.get(space_id, (_now(), None))
+                data.space_times[space_id] = (created, _now())
+        return KnowledgeBaseDeletionReport(
+            knowledge_base_id=kb_id,
+            slug=kb.slug,
+            documents=len(doc_ids),
+            versions=len(versions),
+            chunks=len(chunk_ids),
+            embeddings=embeddings,
+            stored_objects=len(versions),
+            active_jobs=active,
+            executed=not dry_run,
+        )
 
 
 # ---------------------------------------------------------------- indexes

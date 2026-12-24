@@ -1,0 +1,83 @@
+{#- Result of a graph search: the swap target of the search form. Context: kb, base, graph, q,
+    result, drawing, search_error. -#}
+{% import "macros.html" as ui %}
+{% import "graph/macros.html" as g %}
+<div id="graph-results" style="display: contents">
+  {% if search_error %}
+  <div data-graph-result style="display: contents">{{ ui.alert(search_error) }}</div>
+  {% elif not result and graph.enabled %}
+  {# Before the first search there is nothing to draw: say what to do and suggest the folder. #}
+  {% call ui.empty('waypoints', 'Busque um termo para ver o grafo') %}
+    <p>O desenho mostra as pessoas, os lugares e os assuntos ligados à busca e as relações entre eles. Digite uma pergunta ou um nome na caixa acima.</p>
+    <div class="actions">
+      <a class="btn" href="{{ base }}?q={{ quote(kb.name) }}" data-q="{{ kb.name }}" @click.prevent="search($el.dataset.q)">
+        {{ ui.icon('search') }} Buscar “{{ kb.name }}”
+      </a>
+    </div>
+  {% endcall %}
+  {% endif %}
+
+  {% if result %}
+  <div data-graph-result style="display: contents">
+    <p class="search-meta">
+      {{ result.entities|length|plural('entidade', 'entidades') }}, {{ result.relations|length|plural('relação', 'relações') }} e {{ result.hits|length|plural('trecho', 'trechos') }} para “{{ q }}”.
+    </p>
+    {% if drawing %}
+    <div class="card graph-card">{% include "graph/partials/view.html" %}</div>
+    {% else %}
+    <p class="search-empty">O grafo não tem entidades sobre “{{ q }}”.</p>
+    {% endif %}
+
+    {% if result.entities %}
+    <details class="graph-table">
+      <summary>Entidades ({{ result.entities|length }})</summary>
+      <table>
+        <thead><tr><th>Nome</th><th>Tipo</th><th>Descrição</th></tr></thead>
+        <tbody>
+          {% for e in result.entities %}
+          <tr>
+            <td><i class="dot" style="background: {{ e.color }}"></i> {{ e.name }}</td>
+            <td>{{ e.type }}</td>
+            <td>{{ g.description(e.parts) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </details>
+    {% endif %}
+    {% if result.relations %}
+    <details class="graph-table">
+      <summary>Relações ({{ result.relations|length }})</summary>
+      <table>
+        <thead><tr><th>De</th><th>Para</th><th>Palavras-chave</th><th>Descrição</th><th>Peso</th></tr></thead>
+        <tbody>
+          {% for r in result.relations %}
+          <tr>
+            <td>{{ r.source }}</td>
+            <td>{{ r.target }}</td>
+            <td>{{ r.keywords }}</td>
+            <td>{{ g.description(r.parts) }}</td>
+            <td class="num">{{ r.weight_text }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </details>
+    {% endif %}
+    {% if result.hits %}
+    <div class="hits">
+      {% for h in result.hits %}
+      <article class="hit">
+        <div class="hit-head">
+          {{ ui.icon('file-text') }}
+          <b class="truncate">{{ h.document_title }}</b>
+          {% if h.page is not none %}<span>· p. {{ h.page }}</span>{% endif %}
+        </div>
+        <p>{{ h.text }}</p>
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>

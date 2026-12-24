@@ -25,6 +25,7 @@ from vlade_rag.core.domain import (
     DocumentVersion,
     IngestionJob,
     KnowledgeBaseConfig,
+    KnowledgeBaseDeletionReport,
     Role,
     ScoredChunk,
     TenantContext,
@@ -247,6 +248,35 @@ class DeletionOut(_Model):
                 "embeddings": report.embeddings,
                 "stored_objects": report.stored_objects,
             },
+        )
+
+
+class KnowledgeBaseDeletionOut(_Model):
+    """Without ``confirm``: a preview. ``active_jobs`` above 0 makes the confirmation fail."""
+
+    executed: bool
+    knowledge_base_id: UUID
+    slug: str
+    active_jobs: int
+    will_delete: dict[str, int]
+    audit_event_id: UUID | None = None
+
+    @classmethod
+    def of(cls, report: KnowledgeBaseDeletionReport) -> KnowledgeBaseDeletionOut:
+        return cls(
+            executed=report.executed,
+            knowledge_base_id=report.knowledge_base_id,
+            slug=report.slug,
+            active_jobs=report.active_jobs,
+            will_delete={
+                "documents": report.documents,
+                "versions": report.versions,
+                "chunks": report.chunks,
+                "embeddings": report.embeddings,
+                "stored_objects": report.stored_objects,
+                "wiki_pages": report.wiki_pages,
+            },
+            audit_event_id=report.audit_event_id,
         )
 
 

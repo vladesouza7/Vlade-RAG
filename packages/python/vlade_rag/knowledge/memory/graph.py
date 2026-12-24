@@ -81,6 +81,10 @@ class MemoryGraphIndex:
             del space.chunks[chunk_id]
         return 1
 
+    async def delete_knowledge_base(self, ctx: TenantContext, kb: KnowledgeBase) -> int:
+        space = self._spaces.pop((ctx.tenant_id, kb.id), None)
+        return len(space.documents) if space is not None else 0
+
     async def search(
         self, ctx: TenantContext, kb: KnowledgeBase, text: str, *, mode: str, top_k: int
     ) -> GraphSearchResult:

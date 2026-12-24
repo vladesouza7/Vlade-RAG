@@ -1,0 +1,93 @@
+{#- Screen "graph" (port of GraphScreen.tsx). Context: page_context + graph (graph_settings), q,
+    mode, modes, mode_label, result (result_view or None), drawing (the SVG, or None),
+    search_error. The search form swaps #graph-results (hx-select). Alpine (static/js/graph.js):
+    graphSearch (query, mode), graphJobs (progress of the graph jobs), graphView (the drawing). -#}
+{% extends "layout.html" %}
+{% block content %}
+{% if not kb %}
+<div class="card">
+  {% call ui.empty('waypoints', 'Não foi possível abrir o grafo') %}
+    <p>{{ layout_error }}</p>
+    <div class="actions">
+      <a class="btn" href="{{ request.url.path }}">{{ ui.icon('refresh-cw') }} Tentar de novo</a>
+    </div>
+  {% endcall %}
+</div>
+{% else %}
+{% set base = '/f/' ~ quote(kb.slug) ~ '/graph' %}
+<div class="graph-page">
+  <header class="docs-head">
+    <div>
+      <h1>Grafo de conhecimento</h1>
+      <p class="docs-count">Pessoas, lugares, assuntos e as relações entre eles, extraídos dos documentos.</p>
+    </div>
+    {% if graph.enabled and access.can('admin') %}
+    <div class="docs-actions">
+      <button type="button" class="btn" hx-get="{{ base }}/reindex" hx-target="#modal">
+        <i class="li-rotate-ccw when-idle" aria-hidden="true"></i><i class="li-loader-circle spin when-busy" aria-hidden="true"></i>
+        Remontar o grafo
+      </button>
+    </div>
+    {% endif %}
+  </header>
+
+  {% if graph.enabled %}
+  <div class="row flex-wrap" style="gap: 0.375rem">
+    <span class="badge success">{{ ui.icon('circle-check') }}Grafo ligado nesta pasta</span>
+    {% if graph.model %}<span class="badge">{{ ui.icon('cpu') }}Extração: {{ graph.model }}</span>{% endif %}
+    {% if graph.mode %}<span class="badge">{{ ui.icon('route') }}Modo {{ graph.mode }}</span>{% endif %}
+    {% if graph.in_chat %}
+    <span class="badge brand">{{ ui.icon('message-circle-check') }}O chat usa o grafo nas respostas</span>
+    {% else %}
+    <span class="badge warning">{{ ui.icon('message-circle-off') }}O chat não usa o grafo (falta o retriever graph)</span>
+    {% endif %}
+  </div>
+  {% else %}
+  {{ ui.alert('A busca abaixo vai devolver um erro. O grafo é ligado ao criar uma pasta (opção “Grafo de conhecimento”), e o servidor precisa de VLADE_GRAPH__DATABASE_URL. Para usar o grafo com estes documentos, crie uma pasta com o grafo e envie os arquivos de novo.', 'warning', 'O grafo está desligado nesta pasta.') }}
+  {% endif %}
+
+  {# Progress of the graph jobs this browser follows: the last rebuild and the uploads. #}
+  <div x-data="graphJobs" data-slug="{{ kb.slug }}" data-kind="reindex" style="display: contents"
+       @graph-reindex.window="started($event.detail)"><div x-ref="slot" style="display: contents"></div></div>
+  <div x-data="graphJobs" data-slug="{{ kb.slug }}" data-kind="upload" style="display: contents"><div x-ref="slot" style="display: contents"></div></div>
+
+  <div x-data="graphSearch" data-query="{{ q }}" data-mode="{{ mode }}" data-label="{{ mode_label }}" style="display: contents">
+    <form class="search-box graph-search" role="search" method="get" action="{{ base }}"
+          hx-get="{{ base }}" hx-target="#graph-results" hx-select="#graph-results" hx-swap="outerHTML"
+          hx-push-url="true" hx-sync="this:replace" x-ref="form">
+      <div class="search-row">
+        {{ ui.icon('waypoints') }}
+        <label for="graph-q" class="sr-only">Pergunta ou termo</label>
+        <input id="graph-q" name="q" value="{{ q }}" x-model="query" autocomplete="off"
+               placeholder="Uma pergunta ou um termo, como o nome de uma pessoa ou de um assunto">
+      </div>
+      <div class="composer-bar">
+        <input type="hidden" name="mode" value="{{ mode }}" :value="mode">
+        <div class="chip-menu" @click.outside="open = false" @keydown.escape.stop="open = false">
+          <button type="button" class="chip" :class="{ open: open }" aria-haspopup="menu" :aria-expanded="String(open)"
+                  @click="open = !open" title="Modo da busca">
+            {{ ui.icon('route') }}<span x-text="label">{{ mode_label }}</span>{{ ui.icon('chevron-down', 'chev') }}
+          </button>
+          <div class="menu chip-list" role="menu" aria-label="Modo da busca" x-show="open" x-cloak x-transition.opacity.duration.100ms>
+            <div class="menu-title">Modo da busca</div>
+            {% for m in modes %}
+            <button type="button" class="menu-item" role="menuitemradio" data-value="{{ m.value }}" data-label="{{ m.label }}"
+                    :aria-checked="String(mode === $el.dataset.value)" @click="pick($el.dataset.value, $el.dataset.label)">
+              <span class="grow">{{ m.label }}<small class="menu-hint">{{ m.hint }}</small></span>
+              <i class="li-check" x-show="mode === $el.parentElement.dataset.value" aria-hidden="true"{% if m.value != mode %} x-cloak{% endif %}></i>
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+        <span class="grow"></span>
+        <button type="submit" class="send-btn" :disabled="!query.trim()" aria-label="Buscar no grafo" title="Buscar no grafo">
+          <i class="li-arrow-up when-idle" aria-hidden="true"></i><i class="li-loader-circle spin when-busy" aria-hidden="true"></i>
+        </button>
+      </div>
+    </form>
+
+    {% include "graph/partials/results.html" %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

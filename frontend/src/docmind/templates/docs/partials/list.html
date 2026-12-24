@@ -1,0 +1,9 @@
+{#- The rows of the document list (inside #doc-list of docs/page.html). Context: slug, rows,
+    list_error, can_delete. -#}
+{% import "macros.html" as ui %}
+{% if list_error %}{{ ui.alert(list_error) }}{% endif %}
+{% if rows %}
+<ul class="doc-list" x-show="shownCount > 0">
+  {% for d in rows %}{% include "docs/partials/row.html" %}{% endfor %}
+</ul>
+{% endif %}
