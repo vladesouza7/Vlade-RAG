@@ -6,6 +6,7 @@ ancoras YAML (x-app-env / <<: *app-env): passa a string literal para o
 container. Este script gera uma copia com os valores já resolvidos, a partir
 do .env do projeto.
 """
+
 from __future__ import annotations
 
 import re
@@ -37,7 +38,7 @@ def resolve(text: str, env: dict[str, str], problems: list[str]) -> str:
         if op == ":-":
             out = env[name] if has else arg
         elif op == "-":
-            out = env[name] if name in env else arg
+            out = env.get(name, arg)
         elif op == ":?":
             if not has:
                 problems.append(f"{name}: obrigatória e vazia ({arg})")

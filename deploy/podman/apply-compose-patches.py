@@ -13,6 +13,7 @@ avisa quando o upstream corrigir o problema.
    outro profile. Removemos o bloco (quem usa o profile ``s3`` sobe o rustfs
    explicitamente).
 """
+
 from __future__ import annotations
 
 import sys
@@ -20,11 +21,7 @@ from pathlib import Path
 
 KB_ANTES = "VLADE_DEFAULT_KB_CONFIG: ${VLADE_DEFAULT_KB_CONFIG:-{}}"
 KB_DEPOIS = "VLADE_DEFAULT_KB_CONFIG: ${VLADE_DEFAULT_KB_CONFIG}"
-RUSTFS_BLOCO = (
-    "      rustfs:\n"
-    "        condition: service_healthy\n"
-    "        required: false\n"
-)
+RUSTFS_BLOCO = "      rustfs:\n        condition: service_healthy\n        required: false\n"
 
 
 def main() -> int:
