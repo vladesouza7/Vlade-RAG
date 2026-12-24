@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import importlib
+
 import pytest
 
 pytest.importorskip("lightrag")
 
-from lightrag.base import BaseVectorStorage
-
+# The adapter imports LightRAG first, without the LightRAG import-time load_dotenv(".env").
 from vlade_rag.knowledge.graph.lightrag import embedding_model_name
+
+BaseVectorStorage = importlib.import_module("lightrag.base").BaseVectorStorage
 
 
 def _table(model_name: str, dimension: int) -> str:
