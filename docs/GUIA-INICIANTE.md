@@ -139,7 +139,7 @@ O grafo de conhecimento (LightRAG) extrai entidades e relações dos documentos.
 
 1. Defina `VLADE_GRAPH_DB_PASSWORD` no `.env` antes do primeiro `up`. O PostgreSQL cria a base `vlade_graph` só num volume novo.
 2. Defina `VLADE_GRAPH__DATABASE_URL` com a mesma senha. O `.env.example` mostra o formato.
-3. Na configuração da base, defina `graph.enabled` como `true` e `graph.model` com o modelo de extração.
+3. Na configuração da base, defina `graph.enabled` como `true` e `graph.model` com o modelo de extração. Numa base que já existe, use a rota `POST /v1/knowledge-bases/{kb}/graph/enable` ou o botão "Ligar o grafo" da tela Grafo do DocMind.
 
 A LLM-Wiki gera páginas OKF por base de conhecimento. Para ligar a wiki, defina `VLADE_WIKI__ENABLED=true` no `.env` e suba a API de novo. A API e o servidor MCP gravam as páginas no volume `wikidata`.
 

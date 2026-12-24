@@ -39,7 +39,7 @@ O DocMind responde em `http://127.0.0.1:8090`.
 | `DOCMIND_SECRET_KEY` | aleatório | Segredo do cookie de sessão. Sem valor, as sessões terminam quando o servidor reinicia |
 | `DOCMIND_COOKIE_SECURE` | `false` | Com `true`, o navegador envia o cookie só por HTTPS |
 | `DOCMIND_GRAPH_PROVIDER` | `openrouter` | Valor inicial do provedor do grafo no formulário "Nova pasta" |
-| `DOCMIND_GRAPH_MODEL` | vazio | Valor inicial do modelo de extração do grafo |
+| `DOCMIND_GRAPH_MODEL` | vazio | Valor inicial do modelo de extração do grafo. Com um modelo, a opção do grafo em "Nova pasta" começa ligada. Defina a variável só quando o servidor tem o grafo |
 | `DOCMIND_GRAPH_MAX_OUTPUT_TOKENS` | `4096` | Valor inicial dos tokens de saída da extração (256 a 65536) |
 
 ## Segurança

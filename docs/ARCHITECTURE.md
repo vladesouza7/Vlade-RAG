@@ -1127,7 +1127,7 @@ O grafo de conhecimento usa o LightRAG (ADR-0032). Ele é opcional no servidor e
 | Item | Regra |
 |---|---|
 | Ligar no servidor | `VLADE_GRAPH__DATABASE_URL` aponta para a base `vlade_graph`. Sem a variável, `Dependencies.graph_index` fica vazio |
-| Ligar na base | `graph.enabled = true` e `graph.model` com o modelo de extração. O retriever `graph` exige `graph.enabled` |
+| Ligar na base | `graph.enabled = true` e `graph.model` com o modelo de extração. O retriever `graph` exige `graph.enabled`. Na criação, a configuração da base liga o grafo. Depois da criação, `EnableGraph` liga o grafo e `DisableGraph` desliga o grafo (ADR-0039) |
 | Partição | Workspace `t<tenant>_k<base>`, calculado a partir do contexto e do id da base |
 | Indexação | Job `graph_index` depois do `publish`. O job usa os trechos já cortados (`ainsert_custom_chunks`) e troca a versão antiga do documento pela nova |
 | Ligação dos trechos | Tabela `vlade_graph_chunks`: SHA-256 do texto do trecho → `chunks.id` |
@@ -1232,6 +1232,8 @@ Prefixo `/v1`. O cabeçalho `Authorization: Bearer <credencial>` autentica. A cr
 | `POST` | `/v1/knowledge-bases/{kb}/search` | `Search`. Corpo: `query`, `top_k` (padrão 8), `filters` e `rerank` |
 | `POST` | `/v1/knowledge-bases/{kb}/graph/search` | `SearchGraph`. Entidades, relações e trechos do grafo (fase 6) |
 | `POST` | `/v1/knowledge-bases/{kb}/graph/reindex` | `ReindexGraph`. Sem `?confirm=true`, devolve a contagem de documentos. Com `?confirm=true`, devolve também os ids dos jobs (`job_ids`) |
+| `POST` | `/v1/knowledge-bases/{kb}/graph/enable` | `EnableGraph` (ADR-0039). Corpo: `provider`, `model`, `max_output_tokens`, `mode`, `use_in_chat` (padrão `true`) e `build`. Sem `?confirm=true`, devolve a prévia: configuração, documentos e trechos publicados. Com `?confirm=true`, grava a configuração e devolve os ids dos jobs do grafo |
+| `POST` | `/v1/knowledge-bases/{kb}/graph/disable` | `DisableGraph` (ADR-0039). Desliga o grafo e tira o retriever `graph`. Os dados do grafo ficam na base `vlade_graph` |
 | `GET` | `/v1/knowledge-bases/{kb}/wiki/pages` | `ListWikiPages` |
 | `GET` | `/v1/knowledge-bases/{kb}/wiki/pages/{path}` | `GetWikiPage`. O `path` é relativo à raiz do pacote OKF |
 | `POST` | `/v1/knowledge-bases/{kb}/wiki/pages` | `WriteWikiPage`. Grava uma página OKF. O servidor cria o campo `generated` e atualiza `index.md` e `log.md` |

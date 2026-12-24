@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from vlade_rag.core.application import (
     EvaluationResult,
     GraphSearchView,
+    GraphSettingsResult,
     KnowledgeBaseSummary,
     ReindexResult,
     UsageView,
@@ -374,6 +375,55 @@ class GraphReindexOut(_Model):
     job_ids: list[UUID] = Field(
         default_factory=list, description="The graph jobs created; empty in a preview."
     )
+
+
+class GraphEnableIn(_Model):
+    """Graph settings to store. An absent field keeps the current value of the base."""
+
+    provider: str | None = Field(default=None, min_length=1)
+    model: str | None = Field(default=None, min_length=1)
+    max_output_tokens: int | None = Field(default=None, ge=256, le=32768)
+    mode: Literal["local", "global", "hybrid", "mix", "naive"] | None = None
+    use_in_chat: bool = Field(
+        default=True, description="Add the 'graph' retriever, so query and search use the graph."
+    )
+    build: bool | None = Field(
+        default=None,
+        description="Enqueue one graph job per document. Null: build when the graph was off or "
+        "the provider, the model or max_output_tokens changed.",
+    )
+
+
+class GraphSettingsOut(_Model):
+    executed: bool
+    changed: bool = Field(description="The configuration is (or would be) different.")
+    knowledge_base: str
+    graph: dict[str, Any] = Field(description="The graph settings, after the call.")
+    retrievers: list[str]
+    in_chat: bool
+    documents: int
+    chunks: int = Field(description="Published chunks: the extraction calls of a build.")
+    build: bool
+    jobs: int
+    job_ids: list[UUID] = Field(default_factory=list)
+
+    @classmethod
+    def of(cls, result: GraphSettingsResult) -> GraphSettingsOut:
+        config = result.knowledge_base.config
+        retrievers = [str(r) for r in config.retrieval.retrievers]
+        return cls(
+            executed=result.executed,
+            changed=result.changed,
+            knowledge_base=result.knowledge_base.slug,
+            graph=config.graph.model_dump(mode="json"),
+            retrievers=retrievers,
+            in_chat="graph" in retrievers,
+            documents=result.documents,
+            chunks=result.chunks,
+            build=result.build,
+            jobs=result.jobs,
+            job_ids=list(result.job_ids),
+        )
 
 
 class MeOut(_Model):

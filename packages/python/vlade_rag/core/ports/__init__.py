@@ -178,7 +178,11 @@ class KnowledgeRepository(Protocol):
 
     async def update_knowledge_base_config(
         self, ctx: TenantContext, kb_id: UUID, config: KnowledgeBaseConfig
-    ) -> KnowledgeBase: ...
+    ) -> KnowledgeBase:
+        """Store ``config`` and bump the epoch, so the search caches of the old configuration
+        are never read again."""
+        ...
+
     async def list_current_versions(
         self, ctx: TenantContext, kb_id: UUID
     ) -> list[tuple[Document, DocumentVersion]]:

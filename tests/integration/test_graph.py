@@ -17,6 +17,8 @@ from vlade_rag.core.application import (
     CreateKnowledgeBase,
     DeleteDocument,
     DeleteKnowledgeBase,
+    DisableGraph,
+    EnableGraph,
     GetIngestionStatus,
     ReindexGraph,
     Search,
@@ -29,6 +31,7 @@ from vlade_rag.core.domain import (
     JobStatus,
     KnowledgeBaseConfig,
     NotFound,
+    PermissionDenied,
     ProviderUnavailable,
     RawDocument,
     VersionStatus,
@@ -283,6 +286,163 @@ async def test_reindex_graph_preview_and_confirm(world: World) -> None:
     for job_id in done.job_ids:
         job = await GetIngestionStatus(world.deps).execute(world.reader, job_id)
         assert (job.kind, job.status) == (JobKind.GRAPH_INDEX, JobStatus.SUCCEEDED)
+
+
+# ---------------------------------------------------------------- enable and disable (ADR-0039)
+
+PLAIN = {
+    "chunking": {"strategy": "markdown", "max_tokens": 60, "overlap_tokens": 5},
+    "embeddings": {"provider": "hashing", "model": "hashing-v1", "dimension": 64},
+}
+
+
+async def _plain_base_with_documents(world: World) -> None:
+    """A base created without the graph, with two published documents."""
+    world.deps.graph_index = MemoryGraphIndex()
+    await CreateKnowledgeBase(world.deps).execute(
+        world.admin, slug="teologia", name="KB", config=PLAIN
+    )
+    await _ingest(world, "grudem.md", GRUDEM)
+    await _ingest(world, "ryrie.md", RYRIE)
+    assert await world.drain_jobs() == 2  # ingest only: the base has no graph yet
+
+
+async def test_enable_graph_on_a_base_with_documents(world: World) -> None:
+    await _plain_base_with_documents(world)
+    before = await world.deps.repository.get_knowledge_base(world.admin, "teologia")
+    preview = await EnableGraph(world.deps).execute(
+        world.admin, knowledge_base="teologia", provider="extractive", model="extractive"
+    )
+    assert (preview.executed, preview.changed, preview.build) == (False, True, True)
+    assert preview.documents == 2 and preview.chunks >= 2 and preview.job_ids == ()
+    assert preview.knowledge_base.config.graph.enabled
+    stored = await world.deps.repository.get_knowledge_base(world.admin, "teologia")
+    assert stored.config == before.config  # a preview changes nothing
+
+    done = await EnableGraph(world.deps).execute(
+        world.admin,
+        knowledge_base="teologia",
+        provider="extractive",
+        model="extractive",
+        confirm=True,
+    )
+    assert (done.executed, done.jobs, len(set(done.job_ids))) == (True, 2, 2)
+    stored = await world.deps.repository.get_knowledge_base(world.admin, "teologia")
+    assert stored.config.graph.enabled and stored.config.graph.model == "extractive"
+    assert stored.config.retrieval.retrievers == ("dense", "lexical", "graph")
+    assert stored.epoch > before.epoch  # the search caches of the old configuration go away
+    assert await world.drain_jobs() == 2
+    view = await SearchGraph(world.deps).execute(
+        world.reader, knowledge_base="teologia", text="Grudem e Ryrie"
+    )
+    assert {"Wayne Grudem", "Charles Ryrie"} <= {e.name for e in view.entities}
+    # New documents now get a graph job too.
+    await _ingest(world, "outro.md", "# Outro\n\nLouis Berkhof escreveu a Teologia Sistemática.\n")
+    assert await world.drain_jobs() == 2  # ingest, then graph_index
+
+
+async def test_put_the_graph_in_the_chat_costs_no_extraction(world: World) -> None:
+    """The case of a base with the graph on but without the 'graph' retriever."""
+    world.deps.graph_index = MemoryGraphIndex()
+    config = graph_config(retrievers=["dense", "lexical"])
+    await CreateKnowledgeBase(world.deps).execute(
+        world.admin, slug="teologia", name="KB", config=config
+    )
+    await _ingest(world, "grudem.md", GRUDEM)
+    await world.drain_jobs()
+    done = await EnableGraph(world.deps).execute(
+        world.admin, knowledge_base="teologia", use_in_chat=True, confirm=True
+    )
+    assert (done.changed, done.build, done.jobs) == (True, False, 0)
+    stored = await world.deps.repository.get_knowledge_base(world.admin, "teologia")
+    assert "graph" in stored.config.retrieval.retrievers
+    assert stored.config.graph.model == "extractive"  # absent fields keep their values
+    # Nothing to change: no new epoch, no job.
+    again = await EnableGraph(world.deps).execute(
+        world.admin, knowledge_base="teologia", confirm=True
+    )
+    assert (again.changed, again.jobs) == (False, 0)
+    latest = await world.deps.repository.get_knowledge_base(world.admin, "teologia")
+    assert latest.epoch == stored.epoch
+
+
+async def test_a_new_extraction_model_rebuilds_the_graph(world: World) -> None:
+    await _setup(world)
+    await _ingest(world, "grudem.md", GRUDEM)
+    await world.drain_jobs()
+    preview = await EnableGraph(world.deps).execute(
+        world.admin, knowledge_base="teologia", model="extractive-v2"
+    )
+    assert preview.build and preview.documents == 1
+    # The caller decides: a new model, but no build now.
+    skipped = await EnableGraph(world.deps).execute(
+        world.admin, knowledge_base="teologia", model="extractive-v2", build=False, confirm=True
+    )
+    assert (skipped.build, skipped.jobs) == (False, 0)
+
+
+async def test_disable_and_enable_again(world: World) -> None:
+    await _setup(world)
+    await _ingest(world, "grudem.md", GRUDEM)
+    await world.drain_jobs()
+    off = await DisableGraph(world.deps).execute(world.admin, knowledge_base="teologia")
+    assert off.executed and off.changed
+    stored = await world.deps.repository.get_knowledge_base(world.admin, "teologia")
+    assert not stored.config.graph.enabled
+    assert stored.config.retrieval.retrievers == ("dense", "lexical")
+    assert stored.config.graph.model == "extractive"  # kept for the next enable
+    with pytest.raises(InvalidArgument, match="not enabled"):
+        await SearchGraph(world.deps).execute(world.reader, knowledge_base="teologia", text="x")
+    await _ingest(world, "ryrie.md", RYRIE)
+    assert await world.drain_jobs() == 1  # no graph job while the graph is off
+    again = await DisableGraph(world.deps).execute(world.admin, knowledge_base="teologia")
+    assert not again.changed
+
+    on = await EnableGraph(world.deps).execute(world.admin, knowledge_base="teologia", confirm=True)
+    assert (on.build, on.jobs) == (True, 2)  # the graph was off: build every document
+    await world.drain_jobs()
+    view = await SearchGraph(world.deps).execute(
+        world.reader, knowledge_base="teologia", text="Ryrie"
+    )
+    assert "Charles Ryrie" in {e.name for e in view.entities}
+
+
+async def test_enable_graph_guards(world: World) -> None:
+    await _plain_base_with_documents(world)
+    with pytest.raises(InvalidArgument, match=r"graph\.model is required"):
+        await EnableGraph(world.deps).execute(world.admin, knowledge_base="teologia")
+    with pytest.raises(InvalidArgument, match="mode must be"):
+        await EnableGraph(world.deps).execute(
+            world.admin, knowledge_base="teologia", model="extractive", mode="deep"
+        )
+    with pytest.raises(PermissionDenied):
+        await EnableGraph(world.deps).execute(
+            world.reader, knowledge_base="teologia", model="extractive"
+        )
+    with pytest.raises(PermissionDenied):
+        await DisableGraph(world.deps).execute(world.reader, knowledge_base="teologia")
+    with pytest.raises(NotFound):
+        await EnableGraph(world.deps).execute(
+            world.other_admin, knowledge_base="teologia", model="extractive", confirm=True
+        )
+    world.deps.graph_index = None
+    with pytest.raises(InvalidArgument, match="not configured"):
+        await EnableGraph(world.deps).execute(
+            world.admin, knowledge_base="teologia", model="extractive"
+        )
+
+
+async def test_the_only_graph_retriever_cannot_leave_the_chat(world: World) -> None:
+    world.deps.graph_index = MemoryGraphIndex()
+    await CreateKnowledgeBase(world.deps).execute(
+        world.admin, slug="so-grafo", name="KB", config=graph_config(retrievers=["graph"])
+    )
+    with pytest.raises(InvalidArgument, match="only retriever"):
+        await DisableGraph(world.deps).execute(world.admin, knowledge_base="so-grafo")
+    with pytest.raises(InvalidArgument, match="only retriever"):
+        await EnableGraph(world.deps).execute(
+            world.admin, knowledge_base="so-grafo", use_in_chat=False
+        )
 
 
 async def test_graph_is_isolated_between_tenants(world: World) -> None:

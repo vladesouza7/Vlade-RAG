@@ -331,6 +331,7 @@ Objetivo: perguntas que comparam autores, conceitos ou eventos espalhados por mu
 | Exclusão de uma base | ADR-0037 | `DELETE /v1/knowledge-bases/{kb}`, com prévia, `?confirm=true` e papel `admin` |
 | Rotas `GET /v1/me` e `GET /v1/knowledge-bases/{kb}/documents` | — | Papéis da credencial e lista de documentos da base |
 | Interface web DocMind | ADR-0038 | Serviço `docmind` do Compose (perfil `docmind`). Telas Perguntar, Documentos, Buscar trechos, Wiki, Grafo e Configurações |
+| Ligar e desligar o grafo numa base que já existe | ADR-0039 | Concluída em 2026-12-24: `POST /v1/knowledge-bases/{kb}/graph/enable`, com prévia de custo e `?confirm=true`, e `POST .../graph/disable`. No DocMind, os botões "Ligar o grafo" e "Usar o grafo no chat" na tela Grafo. Testes com memória, com PostgreSQL e pela API |
 
 **Resultado parcial (2026-11-25):** as tarefas 6.10 e 6.12 entregaram o bundle OKF v0.2 e a wiki persistente. Os testes de unidade cobrem parser, escritor, metadados de Markdown, isolamento por tenant, lint e atualização de `index.md` e `log.md`. A wiki usa o modelo de geração da base e grava citações ligadas aos chunks de origem. Faltam a medição com provedor remoto e a decisão sobre revisão humana antes da publicação.
 

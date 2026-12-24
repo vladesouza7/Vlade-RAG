@@ -42,6 +42,7 @@ Cada arquivo registra uma decisão. Um ADR aceito não muda. Para mudar uma deci
 | [0036](0036-resposta-a-mensagens-sociais.md) | Resposta a mensagens sociais | Aceito | — |
 | [0037](0037-exclusao-de-base-de-conhecimento.md) | Exclusão de uma base de conhecimento | Aceito | — |
 | [0038](0038-interface-web-docmind-htmx.md) | Interface web DocMind com HTMX, Alpine.js e Tailwind CSS | Aceito | — |
+| [0039](0039-ligar-o-grafo-numa-base-existente.md) | Ligar e desligar o grafo numa base que já existe | Aceito | — |
 
 ## Modelo
 

@@ -247,11 +247,14 @@ def alert_fragment(request: Request, message: str, tone: str = "danger") -> HTML
 
 
 def graph_defaults(cfg: Config) -> dict[str, Any]:
-    """Initial values of the graph fields of "new folder"."""
+    """Initial values of the graph fields of "new folder" and "turn on the graph". With an
+    extraction model in the configuration, the option of "new folder" starts on: the operator
+    sets DOCMIND_GRAPH_MODEL only when the server has the graph."""
     return {
         "provider": cfg.graph_provider,
         "model": cfg.graph_model,
         "tokens": cfg.graph_max_output_tokens,
+        "on": bool(cfg.graph_model.strip()),
     }
 
 

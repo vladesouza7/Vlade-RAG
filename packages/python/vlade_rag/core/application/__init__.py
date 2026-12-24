@@ -24,8 +24,11 @@ from vlade_rag.core.application.documents import (
 )
 from vlade_rag.core.application.evaluation import EvaluationResult, RunEvaluation
 from vlade_rag.core.application.graph import (
+    DisableGraph,
+    EnableGraph,
     GraphReindexResult,
     GraphSearchView,
+    GraphSettingsResult,
     ReindexGraph,
     SearchGraph,
 )
@@ -73,7 +76,9 @@ __all__ = [
     "DeleteKnowledgeBase",
     "DeleteWikiPage",
     "Dependencies",
+    "DisableGraph",
     "DocumentView",
+    "EnableGraph",
     "EnforceRequestLimits",
     "EvaluationResult",
     "GetDocument",
@@ -83,6 +88,7 @@ __all__ = [
     "GetWikiPage",
     "GraphReindexResult",
     "GraphSearchView",
+    "GraphSettingsResult",
     "KnowledgeBaseSummary",
     "Limits",
     "LintWiki",

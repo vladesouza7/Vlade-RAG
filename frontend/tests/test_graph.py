@@ -277,6 +277,132 @@ def test_reindex_with_revoked_key(signed_in: TestClient, fake: FakeApi) -> None:
     assert res.headers["hx-redirect"] == "/"
 
 
+# ---------------------------------------------------------------------- turn the graph on
+
+GRAPH_OFF_CHAT = {
+    "graph": {"enabled": True, "provider": "openrouter", "model": "gpt-x", "mode": "hybrid"},
+    "retrieval": {"retrievers": ["dense", "lexical"]},
+}
+
+
+def enable_route(fake: FakeApi) -> list[tuple[bool, dict[str, Any]]]:
+    calls: list[tuple[bool, dict[str, Any]]] = []
+
+    @fake.route("POST", GRAPH + "/enable")
+    def _enable(request: httpx2.Request, m: re.Match[str]) -> httpx2.Response:
+        roles = fake.keys[request.headers["authorization"].removeprefix("Bearer ")]
+        if "admin" not in roles:
+            return problem(403, "Forbidden.")
+        confirm = request.url.params.get("confirm") == "true"
+        body = json.loads(request.content)
+        calls.append((confirm, body))
+        build = body.get("build") is not False
+        return httpx2.Response(
+            200,
+            json={
+                "executed": confirm,
+                "changed": True,
+                "knowledge_base": m.group(1),
+                "graph": {"enabled": True, "model": body.get("model") or "gpt-x"},
+                "retrievers": ["dense", "lexical", "graph"],
+                "in_chat": True,
+                "documents": 2,
+                "chunks": 14,
+                "build": build,
+                "jobs": 2 if confirm and build else 0,
+                "job_ids": ["11111111-aaaa", "22222222-bbbb"] if confirm and build else [],
+            },
+        )
+
+    return calls
+
+
+def test_graph_off_offers_to_turn_it_on(signed_in: TestClient, fake: FakeApi) -> None:
+    fake.add_kb("contos", "Contos")
+    html = signed_in.get("/f/contos/graph").text
+    assert 'hx-get="/f/contos/graph/enable"' in html and "Ligar o grafo" in html
+    assert "crie uma pasta com o grafo" not in html
+
+
+def test_enable_form_shows_the_cost(signed_in: TestClient, fake: FakeApi) -> None:
+    fake.add_kb("contos", "Contos")
+    calls = enable_route(fake)
+    # Without DOCMIND_GRAPH_MODEL and without a model in the folder, there is no preview.
+    html = signed_in.get("/f/contos/graph/enable", headers=HTMX).text
+    assert "Ligar o grafo nesta pasta?" in html and calls == []
+    assert 'name="model"' in html and 'name="in_chat" value="1" checked' in html
+    # With the model of the folder, the modal shows the documents and the chunks.
+    fake.kbs[0]["config"] = {"graph": {"enabled": False, "provider": "openrouter", "model": "m1"}}
+    html = signed_in.get("/f/contos/graph/enable", headers=HTMX).text
+    assert "extrair o grafo de 2 documentos" in html and "14 trechos" in html
+    assert 'value="m1"' in html
+    assert calls == [(False, {"provider": "openrouter", "model": "m1", "use_in_chat": True})]
+
+
+def test_enable_confirm_goes_back_with_the_jobs(signed_in: TestClient, fake: FakeApi) -> None:
+    fake.add_kb("contos", "Contos")
+    calls = enable_route(fake)
+    res = signed_in.post(
+        "/f/contos/graph/enable",
+        data={"provider": "openrouter", "model": "m1", "tokens": "8192", "in_chat": "1"},
+        headers=HTMX,
+    )
+    assert res.status_code == 204
+    assert res.headers["hx-redirect"] == "/f/contos/graph?jobs=11111111-aaaa,22222222-bbbb"
+    assert calls == [
+        (
+            True,
+            {
+                "provider": "openrouter",
+                "model": "m1",
+                "use_in_chat": True,
+                "max_output_tokens": 8192,
+            },
+        )
+    ]
+    # The screen hands the jobs to graph.js, which follows them like a rebuild.
+    html = signed_in.get("/f/contos/graph", params={"jobs": "11111111-aaaa,bad id,22222222-bbbb"})
+    assert 'data-started="11111111-aaaa,22222222-bbbb"' in html.text
+
+
+def test_enable_checks_the_fields(signed_in: TestClient, fake: FakeApi) -> None:
+    fake.add_kb("contos", "Contos")
+    calls = enable_route(fake)
+    res = signed_in.post("/f/contos/graph/enable", data={"provider": "openrouter"}, headers=HTMX)
+    assert res.status_code == 400 and "modelo de extração" in res.text
+    res = signed_in.post(
+        "/f/contos/graph/enable",
+        data={"provider": "openrouter", "model": "m1", "tokens": "99999"},
+        headers=HTMX,
+    )
+    assert res.status_code == 400 and "32.768" in res.text
+    assert calls == []
+
+
+def test_enable_is_for_admins(client: TestClient, fake: FakeApi) -> None:
+    fake.keys = {KEY: ["writer"]}
+    fake.add_kb("contos", "Contos")
+    calls = enable_route(fake)
+    assert client.post("/connect", data={"api_key": KEY}, headers=HTMX).status_code == 204
+    html = client.get("/f/contos/graph").text
+    assert "Ligar o grafo" not in html and "Peça a um administrador" in html
+    res = client.post("/f/contos/graph/enable", data={"provider": "p", "model": "m"}, headers=HTMX)
+    assert res.status_code == 400 and "não tem permissão" in res.text
+    assert calls == []  # the API refused it before any change
+
+
+def test_use_the_graph_in_the_chat(signed_in: TestClient, fake: FakeApi) -> None:
+    fake.add_kb("contos", "Contos", config=GRAPH_OFF_CHAT)
+    calls = enable_route(fake)
+    html = signed_in.get("/f/contos/graph").text
+    assert "falta o retriever graph" in html and 'hx-post="/f/contos/graph/chat"' in html
+    res = signed_in.post("/f/contos/graph/chat", headers=HTMX)
+    assert res.status_code == 204 and res.headers["hx-redirect"] == "/f/contos/graph"
+    assert calls == [(True, {"use_in_chat": True, "build": False})]
+    fake.kbs[0]["config"] = GRAPH_ON
+    assert 'hx-post="/f/contos/graph/chat"' not in signed_in.get("/f/contos/graph").text
+
+
 # ---------------------------------------------------------------------- jobs
 
 

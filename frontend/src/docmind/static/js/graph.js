@@ -5,8 +5,8 @@
 //              again, so the drawing does not keep the old mode.
 // graphView    selection (click, Enter, Space), hover and focus, and the dimming of the nodes and
 //              edges that are not linked to the node in focus.
-// graphJobs    the progress of the graph jobs this browser follows: the last rebuild
-//              (localStorage "docmind.graphReindex.<slug>") and the uploads ("docmind.uploads.<slug>",
+// graphJobs    the progress of the graph jobs this browser follows: the last rebuild or "turn on
+//              the graph" (localStorage "docmind.graphReindex.<slug>") and the uploads ("docmind.uploads.<slug>",
 //              {id: {graphJob, title}}, written by the documents screen; the names the
 //              person gave are in "docmind.docNames.<slug>").
 ;(function () {
@@ -95,6 +95,14 @@
           var d = this.$root.dataset
           this.slug = d.slug || ''
           this.kind = d.kind || 'reindex'
+          // "Turn on the graph" goes back to this screen with ?jobs=<ids>: follow them like a
+          // rebuild, and take the parameter out of the address.
+          if (this.kind === 'reindex' && d.started) {
+            window.DocMind.store.set(this.key(), d.started.split(','))
+            var url = new URL(window.location.href)
+            url.searchParams.delete('jobs')
+            window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+          }
           this.load()
         },
         key: function () {
