@@ -12,16 +12,28 @@ avisa quando o upstream corrigir o problema.
    podman-compose 1.3 estoura ``KeyError: 'rustfs'`` quando o servico pertence a
    outro profile. Removemos o bloco (quem usa o profile ``s3`` sobe o rustfs
    explicitamente).
+3. Repassa ``VLADE_PROVIDERS__COMPATIBLE__COARENA__BASE_URL`` e
+   ``...__API_KEY`` para o ``x-app-env``. O upstream só lista o Groq como
+   exemplo de provedor compatível; sem essas duas linhas o provider ``coarena``
+   configurado no ``.env`` não chega ao container.
 """
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
 KB_ANTES = "VLADE_DEFAULT_KB_CONFIG: ${VLADE_DEFAULT_KB_CONFIG:-{}}"
 KB_DEPOIS = "VLADE_DEFAULT_KB_CONFIG: ${VLADE_DEFAULT_KB_CONFIG}"
-RUSTFS_BLOCO = "      rustfs:\n        condition: service_healthy\n        required: false\n"
+# Bloco depends_on: rustfs (pode vir com comentario no final da linha)
+RUSTFS_RE = re.compile(
+    r"      rustfs:\n        condition: service_healthy\n        required: false[^\n]*\n"
+)
+OPENROUTER_LINHA = "  VLADE_PROVIDERS__OPENROUTER__API_KEY: ${OPENROUTER_API_KEY:-}\n"
+_COARENA = "VLADE_PROVIDERS__COMPATIBLE__COARENA__"
+# "  <var>: ${<var>:-}\n" for BASE_URL and API_KEY.
+COARENA_BLOCO = "".join(f"  {_COARENA}{k}: ${{{_COARENA}{k}:-}}\n" for k in ("BASE_URL", "API_KEY"))
 
 
 def main() -> int:
@@ -35,9 +47,16 @@ def main() -> int:
     elif KB_DEPOIS not in texto:
         print("aviso: linha do VLADE_DEFAULT_KB_CONFIG nao reconhecida", file=sys.stderr)
 
-    if RUSTFS_BLOCO in texto:
-        texto = texto.replace(RUSTFS_BLOCO, "")
-        mudancas.append("depends_on rustfs removido")
+    texto, n = RUSTFS_RE.subn("", texto)
+    if n:
+        mudancas.append(f"depends_on rustfs removido ({n}x)")
+
+    if "COMPATIBLE__COARENA__API_KEY" not in texto:
+        if OPENROUTER_LINHA in texto:
+            texto = texto.replace(OPENROUTER_LINHA, OPENROUTER_LINHA + COARENA_BLOCO, 1)
+            mudancas.append("provedor coarena adicionado ao x-app-env")
+        else:
+            print("aviso: linha do OPENROUTER__API_KEY nao reconhecida", file=sys.stderr)
 
     if mudancas:
         path.write_text(texto, encoding="utf-8")

@@ -1,0 +1,23 @@
+# Proxy do DocMind para o RAG, desviando as rotas de grafo para o graph-lite-api.
+#   /v1/knowledge-bases/*/graph/*  -> graph-lite-api (127.0.0.1:8091)  [sem numpy]
+#   todo o resto                   -> RAG API        (127.0.0.1:8000)
+:8090 {
+	@grafo path /v1/knowledge-bases/*/graph/*
+	handle @grafo {
+		reverse_proxy 127.0.0.1:8091 {
+			transport http {
+				read_timeout 5m
+				write_timeout 5m
+			}
+		}
+	}
+	handle {
+		encode zstd gzip
+		reverse_proxy 127.0.0.1:8000 {
+			transport http {
+				read_timeout 10m
+				write_timeout 10m
+			}
+		}
+	}
+}
