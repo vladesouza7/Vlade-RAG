@@ -319,7 +319,7 @@ class MemoryKnowledgeRepository:
         self, ctx: TenantContext, kb_id: UUID, config: KnowledgeBaseConfig
     ) -> KnowledgeBase:
         kb = await self.get_knowledge_base_by_id(ctx, kb_id)
-        updated = replace(kb, config=config, updated_at=_now())
+        updated = replace(kb, config=config, epoch=kb.epoch + 1, updated_at=_now())
         self.store.data(ctx).kbs[kb_id] = updated
         return updated
 

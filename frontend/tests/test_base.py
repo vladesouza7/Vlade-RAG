@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from docmind.config import Config
 from docmind.routes.folders import graph_kb_config, to_slug
 from docmind.session import COOKIE, Session, SessionCodec
+from docmind.web import graph_defaults
 
 # ---------------------------------------------------------------------- session
 
@@ -186,6 +187,15 @@ def test_create_folder_with_graph(signed_in: TestClient, fake: FakeApi) -> None:
         headers=HTMX,
     )
     assert fake.kb("grafo")["config"]["graph"]["model"] == "qwen/qwen3"
+
+
+def test_graph_option_starts_on_with_a_configured_model(signed_in: TestClient) -> None:
+    off = Config(api_url="http://api", secret_key="test-secret-key-0123456789")
+    on = Config(api_url="http://api", secret_key="test-secret-key-0123456789", graph_model=" m ")
+    assert graph_defaults(off)["on"] is False and graph_defaults(on)["on"] is True
+    html = signed_in.get("/folders/new", headers=HTMX).text
+    assert "{ on: false," in html  # the test configuration has no DOCMIND_GRAPH_MODEL
+    assert "Também dá para ligar depois" in html
 
 
 def test_create_folder_errors(signed_in: TestClient, fake: FakeApi) -> None:

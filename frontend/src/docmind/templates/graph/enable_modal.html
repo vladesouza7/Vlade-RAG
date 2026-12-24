@@ -1,0 +1,42 @@
+{#- Turn on the graph of a folder that exists (admin, ADR-0039 of Vlade-RAG). Context: slug,
+    values (provider, model, tokens), graph (graph_settings), preview (the dry run of the server
+    with the initial values: documents, chunks, build; None when it could not run). The POST
+    goes back to the graph screen with the new jobs. -#}
+{% import "macros.html" as ui %}
+{% set url = '/f/' ~ quote(slug) ~ '/graph/enable' %}
+{% set footer %}
+<button type="button" class="btn btn-ghost" @click="DocMind.closeModal()">Cancelar</button>
+{{ ui.submit('Ligar o grafo', 'waypoints', form='graph-enable-form') }}
+{% endset %}
+{% call ui.modal('Ligar o grafo nesta pasta?', 'waypoints', footer=footer) %}
+  {% if preview %}
+  <p>O servidor vai extrair o grafo de {{ preview.documents|plural('documento', 'documentos') }}, uma tarefa por documento.
+     O modelo de extração lê {{ preview.chunks|plural('trecho', 'trechos') }} e gasta créditos do provedor.</p>
+  {% else %}
+  <p>O servidor vai extrair o grafo de cada documento da pasta, uma tarefa por documento. O modelo de extração lê cada trecho e gasta créditos do provedor.</p>
+  {% endif %}
+  <form id="graph-enable-form" class="col" method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none">
+    <div class="graph-fields">
+      <div class="field">
+        <label class="field-label" for="graph-provider">Provedor</label>
+        <input id="graph-provider" name="provider" class="input" value="{{ values.provider or '' }}" placeholder="openrouter" required>
+      </div>
+      <div class="field">
+        <label class="field-label" for="graph-model">Modelo de extração</label>
+        <input id="graph-model" name="model" class="input" value="{{ values.model or '' }}" placeholder="provedor/modelo" required>
+      </div>
+      <div class="field">
+        <label class="field-label" for="graph-tokens">Tokens de saída</label>
+        <input id="graph-tokens" name="tokens" class="input" type="number" min="256" max="32768" step="1024" value="{{ values.tokens or '' }}">
+      </div>
+      <p class="small muted span-all">
+        Use um modelo grande (32B ou mais), com contexto de 32k e sem raciocínio. Para um modelo com raciocínio, aumente os tokens de saída.
+      </p>
+    </div>
+    <label class="switch">
+      <input type="checkbox" name="in_chat" value="1" checked>
+      <span class="switch-track"></span>
+      <span>O chat usa o grafo nas respostas</span>
+    </label>
+  </form>
+{% endcall %}

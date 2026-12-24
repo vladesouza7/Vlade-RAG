@@ -14,11 +14,14 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import UUID
+
+from pydantic import ValidationError
 
 from vlade_rag.core.application import semconv as sc
 from vlade_rag.core.application.deps import Dependencies
+from vlade_rag.core.application.reindex import count_published_chunks
 from vlade_rag.core.application.search import (
     Search,
     _load,
@@ -31,6 +34,7 @@ from vlade_rag.core.domain import (
     InvalidArgument,
     JobKind,
     KnowledgeBase,
+    KnowledgeBaseConfig,
     Metadata,
     NotFound,
     Role,
@@ -274,11 +278,7 @@ class ReindexGraph:
         current = await repo.list_current_versions(ctx, kb.id)
         if not confirm:
             return GraphReindexResult(executed=False, documents=len(current), jobs=0)
-        job_ids: list[UUID] = []
-        for document, version in current:
-            job = await enqueue_graph_index(self.deps, ctx, kb, document.id, version.id)
-            if job is not None:
-                job_ids.append(job.id)
+        job_ids = await _enqueue_all(self.deps, ctx, kb)
         jobs = len(job_ids)
         await self.deps.audit_log.record(
             ctx,
@@ -296,4 +296,200 @@ class ReindexGraph:
         )
         return GraphReindexResult(
             executed=True, documents=len(current), jobs=jobs, job_ids=tuple(job_ids)
+        )
+
+
+async def _enqueue_all(deps: Dependencies, ctx: TenantContext, kb: KnowledgeBase) -> list[UUID]:
+    """One graph job per published document of the base. Returns the ids of the jobs."""
+    job_ids: list[UUID] = []
+    for document, version in await deps.repository.list_current_versions(ctx, kb.id):
+        job = await enqueue_graph_index(deps, ctx, kb, document.id, version.id)
+        if job is not None:
+            job_ids.append(job.id)
+    return job_ids
+
+
+# ---------------------------------------------------------------- turn the graph on and off
+
+# Settings that change what the extraction model writes. A change needs a new extraction.
+_EXTRACTION_FIELDS = ("provider", "model", "max_output_tokens")
+
+
+@dataclass(frozen=True, slots=True)
+class GraphSettingsResult:
+    """Result of ``EnableGraph`` and ``DisableGraph``.
+
+    In a preview (``executed`` false), ``knowledge_base`` holds the configuration the call would
+    store, and nothing changed. ``chunks`` is the number of extraction calls a build costs.
+    """
+
+    executed: bool
+    knowledge_base: KnowledgeBase
+    changed: bool
+    documents: int
+    chunks: int
+    build: bool
+    jobs: int = 0
+    job_ids: tuple[UUID, ...] = ()
+
+
+def _with_graph(
+    kb: KnowledgeBase, graph: dict[str, object], *, in_chat: bool
+) -> KnowledgeBaseConfig:
+    """The configuration of ``kb`` with ``graph`` merged over its graph settings and the
+    ``graph`` retriever added (``in_chat``) or removed. ``InvalidArgument`` when it is invalid."""
+    retrievers: list[str] = [r for r in kb.config.retrieval.retrievers if r != "graph"]
+    if in_chat:
+        retrievers.append("graph")
+    if not retrievers:
+        raise InvalidArgument(
+            "The 'graph' retriever is the only retriever of the base; it cannot leave the chat."
+        )
+    data = kb.config.model_dump(mode="json")
+    data["graph"] = {**data["graph"], **graph}
+    data["retrieval"]["retrievers"] = retrievers
+    try:
+        return KnowledgeBaseConfig.model_validate(data)
+    except ValidationError as exc:
+        raise InvalidArgument(f"Invalid graph configuration: {exc.errors()[0]['msg']}") from exc
+
+
+class EnableGraph:
+    """Turn on the knowledge graph of a base that already exists, and build it (ADR-0039).
+
+    Without ``confirm`` it returns a preview: the configuration it would store, the published
+    documents and chunks, and whether it would build the graph. With ``confirm`` it stores the
+    configuration, records an audit event and, when ``build`` is true, enqueues one graph job
+    per published document, as ``ReindexGraph`` does.
+
+    ``use_in_chat`` adds the ``graph`` retriever, so ``query`` and ``search`` use the graph.
+    ``build`` None means: build when the graph was off or an extraction setting changed. A call
+    on a base whose graph is on, with only ``use_in_chat``, costs no extraction.
+    """
+
+    def __init__(self, deps: Dependencies) -> None:
+        self.deps = deps
+
+    async def execute(
+        self,
+        ctx: TenantContext,
+        *,
+        knowledge_base: str,
+        provider: str | None = None,
+        model: str | None = None,
+        max_output_tokens: int | None = None,
+        mode: str | None = None,
+        use_in_chat: bool = True,
+        build: bool | None = None,
+        confirm: bool = False,
+    ) -> GraphSettingsResult:
+        ctx.require(Role.ADMIN)
+        if self.deps.graph_index is None:
+            raise InvalidArgument("The knowledge graph is not configured on this server.")
+        if mode is not None and mode not in GRAPH_MODES:
+            raise InvalidArgument(f"mode must be one of: {', '.join(GRAPH_MODES)}.")
+        repo = self.deps.repository
+        kb = await repo.get_knowledge_base(ctx, knowledge_base)
+        changes: dict[str, object] = {"enabled": True}
+        for name, value in (
+            ("provider", provider),
+            ("model", model),
+            ("max_output_tokens", max_output_tokens),
+            ("mode", mode),
+        ):
+            if value is not None:
+                changes[name] = value.strip() if isinstance(value, str) else value
+        config = _with_graph(kb, changes, in_chat=use_in_chat)
+        before, after = kb.config.graph, config.graph
+        extraction_changed = any(
+            getattr(before, f) != getattr(after, f) for f in _EXTRACTION_FIELDS
+        )
+        do_build = (not before.enabled or extraction_changed) if build is None else build
+        documents = len(await repo.list_current_versions(ctx, kb.id))
+        chunks = await count_published_chunks(self.deps, ctx, kb.id)
+        changed = config != kb.config
+        if not confirm:
+            return GraphSettingsResult(
+                executed=False,
+                knowledge_base=replace(kb, config=config),
+                changed=changed,
+                documents=documents,
+                chunks=chunks,
+                build=do_build,
+            )
+        updated = await repo.update_knowledge_base_config(ctx, kb.id, config) if changed else kb
+        job_ids = await _enqueue_all(self.deps, ctx, updated) if do_build else []
+        await self.deps.audit_log.record(
+            ctx,
+            AuditEvent(
+                tenant_id=ctx.tenant_id,
+                principal_id=ctx.principal_id,
+                interface=ctx.interface,
+                action="graph.enable",
+                outcome="success",
+                resource_type="knowledge_base",
+                resource_id=str(kb.id),
+                details={
+                    "provider": after.provider,
+                    "model": after.model,
+                    "in_chat": use_in_chat,
+                    "changed": changed,
+                    "documents": documents,
+                    "jobs": len(job_ids),
+                },
+                trace_id=ctx.trace_id,
+            ),
+        )
+        return GraphSettingsResult(
+            executed=True,
+            knowledge_base=updated,
+            changed=changed,
+            documents=documents,
+            chunks=chunks,
+            build=do_build,
+            jobs=len(job_ids),
+            job_ids=tuple(job_ids),
+        )
+
+
+class DisableGraph:
+    """Turn off the knowledge graph of a base (ADR-0039).
+
+    It sets ``graph.enabled`` to false and removes the ``graph`` retriever. The graph data stays
+    in the graph database: ``DeleteDocument`` and ``DeleteKnowledgeBase`` still remove it.
+    Ingestion stops enqueueing graph jobs, so a later ``EnableGraph`` builds the graph again.
+    The call costs nothing and changes no document, so it has no preview.
+    """
+
+    def __init__(self, deps: Dependencies) -> None:
+        self.deps = deps
+
+    async def execute(self, ctx: TenantContext, *, knowledge_base: str) -> GraphSettingsResult:
+        ctx.require(Role.ADMIN)
+        repo = self.deps.repository
+        kb = await repo.get_knowledge_base(ctx, knowledge_base)
+        config = _with_graph(kb, {"enabled": False}, in_chat=False)
+        changed = config != kb.config
+        updated = await repo.update_knowledge_base_config(ctx, kb.id, config) if changed else kb
+        await self.deps.audit_log.record(
+            ctx,
+            AuditEvent(
+                tenant_id=ctx.tenant_id,
+                principal_id=ctx.principal_id,
+                interface=ctx.interface,
+                action="graph.disable",
+                outcome="success",
+                resource_type="knowledge_base",
+                resource_id=str(kb.id),
+                details={"changed": changed},
+                trace_id=ctx.trace_id,
+            ),
+        )
+        return GraphSettingsResult(
+            executed=True,
+            knowledge_base=updated,
+            changed=changed,
+            documents=0,
+            chunks=0,
+            build=False,
         )

@@ -11,6 +11,10 @@ Routes:
   triggers ``graph-reindex`` ({slug, ids}); graph.js keeps the job ids in this browser.
 - ``POST /f/{slug}/graph/jobs``: the progress card of a list of graph jobs (it polls itself
   while a job runs).
+- ``GET /f/{slug}/graph/enable``: the modal "turn on the graph" (admin), with the cost of the
+  build. ``POST`` stores the settings (ADR-0039 of Vlade-RAG) and goes back to the screen with
+  ``?jobs=<ids>``, so the progress card follows the build.
+- ``POST /f/{slug}/graph/chat``: add the graph to the chat of a folder whose graph is on.
 """
 
 from __future__ import annotations
@@ -26,11 +30,21 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, Query, Request
 from starlette.responses import HTMLResponse, Response
 
+from docmind.config import Config
 from docmind.errors import friendly
 from docmind.formatting import number, plural
 from docmind.graph_layout import layout, short
 from docmind.rag import JSON, Rag, RagError
-from docmind.web import folder_page, rag_for, render, render_folder_page, toast
+from docmind.web import (
+    config,
+    folder_page,
+    graph_defaults,
+    rag_for,
+    redirect,
+    render,
+    render_folder_page,
+    toast,
+)
 
 router = APIRouter()
 
@@ -204,10 +218,17 @@ def graph_settings(kb: JSON | None) -> dict[str, Any]:
     retrievers = (config.get("retrieval") or {}).get("retrievers") or []
     return {
         "enabled": bool(graph.get("enabled")),
+        "provider": graph.get("provider"),
         "model": graph.get("model"),
+        "tokens": graph.get("max_output_tokens"),
         "mode": graph.get("mode"),
         "in_chat": "graph" in retrievers,
     }
+
+
+def job_ids(text: str) -> list[str]:
+    """The valid job ids of a comma-separated list, at most MAX_JOBS."""
+    return [i.strip() for i in text.split(",") if JOB_ID.fullmatch(i.strip())][:MAX_JOBS]
 
 
 @router.get("/f/{slug}/graph")
@@ -216,7 +237,10 @@ async def graph_screen(
     slug: str,
     q: Annotated[str, Query()] = "",
     mode: Annotated[str, Query()] = "",
+    jobs: Annotated[str, Query()] = "",
 ) -> Response:
+    """``jobs``: the graph jobs that "turn on the graph" just created. graph.js keeps them in
+    this browser, like the jobs of a rebuild, and removes the parameter from the address."""
     ctx = await folder_page(request, slug, "graph")
     if isinstance(ctx, Response):
         return ctx
@@ -247,6 +271,116 @@ async def graph_screen(
         result=result,
         drawing=draw,
         search_error=error,
+        started=job_ids(jobs) if jobs else None,
+    )
+
+
+# ---------------------------------------------------------------------- turn the graph on
+
+
+def _enable_values(cfg: Config, graph: dict[str, Any]) -> dict[str, Any]:
+    """Initial values of the form: the settings of the folder, then the DocMind defaults."""
+    defaults = graph_defaults(cfg)
+    return {
+        "provider": graph.get("provider") or defaults["provider"],
+        "model": graph.get("model") or defaults["model"],
+        "tokens": graph.get("tokens") or defaults["tokens"],
+    }
+
+
+@router.get("/f/{slug}/graph/enable")
+async def enable_form(request: Request, slug: str) -> Response:
+    """The modal "turn on the graph" (admin): the extraction model and the cost of the build."""
+    rag = rag_for(request)
+    try:
+        kb = await rag.get_kb(slug)
+    except RagError as e:
+        if e.status == 401:
+            raise
+        return render(request, "partials/error.html", {"message": friendly(e)}, status_code=400)
+    graph = graph_settings(kb)
+    values = _enable_values(config(request), graph)
+    preview: JSON | None = None
+    if values["model"]:
+        settings = {"provider": values["provider"], "model": values["model"], "use_in_chat": True}
+        try:
+            preview = await rag.graph_enable(slug, settings, confirm=False)
+        except RagError as e:
+            if e.status == 401:
+                raise
+            # Without the graph on the server, or without permission, the form cannot work. An
+            # invalid default model only hides the cost: the person types another model.
+            if e.status == 403 or "not configured" in e.message:
+                return render(
+                    request, "partials/error.html", {"message": friendly(e)}, status_code=400
+                )
+    return render(
+        request,
+        "graph/enable_modal.html",
+        {"slug": slug, "values": values, "preview": preview, "graph": graph},
+    )
+
+
+@router.post("/f/{slug}/graph/enable")
+async def enable(
+    request: Request,
+    slug: str,
+    provider: Annotated[str, Form()] = "",
+    model: Annotated[str, Form()] = "",
+    tokens: Annotated[str, Form()] = "",
+    in_chat: Annotated[str, Form()] = "",
+) -> Response:
+    """Store the graph settings and start the build. The answer goes back to the graph screen
+    with the new jobs, so the progress card follows them."""
+    rag = rag_for(request)
+    try:
+        max_tokens = int(tokens or 0) or None
+    except ValueError:
+        max_tokens = None
+    error: str | None = None
+    if not provider.strip() or not model.strip():
+        error = "Informe o provedor e o modelo de extração do grafo."
+    elif max_tokens is not None and not 256 <= max_tokens <= 32768:
+        error = "Os tokens de saída devem ficar entre 256 e 32.768."
+    if error:
+        return render(request, "partials/error.html", {"message": error}, status_code=400)
+    settings: JSON = {
+        "provider": provider.strip(),
+        "model": model.strip(),
+        "use_in_chat": bool(in_chat),
+    }
+    if max_tokens:
+        settings["max_output_tokens"] = max_tokens
+    try:
+        out = await rag.graph_enable(slug, settings, confirm=True)
+    except RagError as e:
+        if e.status == 401:
+            raise
+        return render(request, "partials/error.html", {"message": friendly(e)}, status_code=400)
+    ids = [str(i) for i in out.get("job_ids") or []]
+    url = f"/f/{quote(slug, safe='')}/graph"
+    if ids:
+        url += "?jobs=" + ",".join(ids)
+    jobs = plural(int(out.get("jobs") or 0), "tarefa criada", "tarefas criadas")
+    text = f"Grafo ligado: {jobs}." if out.get("build") else "Grafo ligado."
+    return redirect(request, url, toast_kind="success", toast_text=text)
+
+
+@router.post("/f/{slug}/graph/chat")
+async def use_in_chat(request: Request, slug: str) -> Response:
+    """Add the graph to the answers of the chat of a folder whose graph is on. No extraction."""
+    rag = rag_for(request)
+    try:
+        await rag.graph_enable(slug, {"use_in_chat": True, "build": False}, confirm=True)
+    except RagError as e:
+        if e.status == 401:
+            raise
+        return render(request, "partials/error.html", {"message": friendly(e)}, status_code=400)
+    return redirect(
+        request,
+        f"/f/{quote(slug, safe='')}/graph",
+        toast_kind="success",
+        toast_text="O chat desta pasta agora usa o grafo nas respostas.",
     )
 
 
@@ -424,16 +558,16 @@ async def jobs(
     """Progress of the graph jobs of a rebuild (kind "reindex") or of the uploads of this browser
     (kind "upload", with the titles of the files). Empty answer: nothing to show."""
     rag = rag_for(request)
-    job_ids = [i.strip() for i in ids.split(",") if JOB_ID.fullmatch(i.strip())][:MAX_JOBS]
+    job_list = job_ids(ids)
     try:
         names = json.loads(titles) if titles else []
     except ValueError:
         names = []
     if not isinstance(names, list):
         names = []
-    if not job_ids:
+    if not job_list:
         return HTMLResponse("")
-    found = await _jobs(rag, job_ids)
+    found = await _jobs(rag, job_list)
     items: list[dict[str, Any]] = []
     for i, job in enumerate(found):
         name = names[i] if i < len(names) and isinstance(names[i], str) and names[i] else None
@@ -444,7 +578,7 @@ async def jobs(
     reindex_kind = kind != "upload"
     context = {
         "url": f"/f/{quote(slug, safe='')}/graph/jobs",
-        "vals": {"ids": ",".join(job_ids), "titles": titles, "kind": kind},
+        "vals": {"ids": ",".join(job_list), "titles": titles, "kind": kind},
         "items": items,
         "total": len(items),
         "done": sum(1 for it in items if it["job"] and it["job"].get("status") == "succeeded"),

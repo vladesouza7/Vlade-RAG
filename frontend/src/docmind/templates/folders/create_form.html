@@ -1,6 +1,8 @@
 {#- Fields of "new folder" (modal and first-folder page). Context: graph (provider, model,
-    tokens, enabled), values, error, in_modal. The graph values start from the configuration and
-    then from the last ones used in this browser (Alpine, localStorage). -#}
+    tokens, on), values, error, in_modal. The graph values start from the configuration and
+    then from the last ones used in this browser (Alpine, localStorage). The option starts on
+    when the configuration has an extraction model (graph.on); after an error, it keeps the
+    value the person sent. -#}
 {% import "macros.html" as ui %}
 <div class="field">
   <label class="field-label" for="kb-name">Nome da pasta</label>
@@ -9,7 +11,7 @@
 </div>
 
 <div class="graph-option"
-     x-data='{ on: {{ (values.graph == "1")|tojson }},
+     x-data='{ on: {{ ((values.graph == "1") if values else graph.on)|tojson }},
                provider: DocMind.store.get("graphProvider", {{ graph.provider|tojson }}),
                model: DocMind.store.get("graphModel", {{ graph.model|tojson }}),
                tokens: DocMind.store.get("graphTokens", {{ graph.tokens|tojson }}) }'
@@ -21,7 +23,7 @@
   </label>
   <p class="small muted">
     Liga as relações entre pessoas, lugares e assuntos dos documentos. O modelo de extração lê cada trecho e gasta créditos do provedor.
-    Não dá para ligar depois: o servidor não muda a configuração de uma pasta que já existe.
+    Também dá para ligar depois, na tela Grafo da pasta.
   </p>
   <div class="graph-fields" x-show="on" x-cloak>
     <div class="field">

@@ -21,12 +21,19 @@
       <h1>Grafo de conhecimento</h1>
       <p class="docs-count">Pessoas, lugares, assuntos e as relações entre eles, extraídos dos documentos.</p>
     </div>
-    {% if graph.enabled and access.can('admin') %}
+    {% if access.can('admin') %}
     <div class="docs-actions">
+      {% if graph.enabled %}
       <button type="button" class="btn" hx-get="{{ base }}/reindex" hx-target="#modal">
         <i class="li-rotate-ccw when-idle" aria-hidden="true"></i><i class="li-loader-circle spin when-busy" aria-hidden="true"></i>
         Remontar o grafo
       </button>
+      {% else %}
+      <button type="button" class="btn btn-primary" hx-get="{{ base }}/enable" hx-target="#modal">
+        <i class="li-waypoints when-idle" aria-hidden="true"></i><i class="li-loader-circle spin when-busy" aria-hidden="true"></i>
+        Ligar o grafo
+      </button>
+      {% endif %}
     </div>
     {% endif %}
   </header>
@@ -40,14 +47,23 @@
     <span class="badge brand">{{ ui.icon('message-circle-check') }}O chat usa o grafo nas respostas</span>
     {% else %}
     <span class="badge warning">{{ ui.icon('message-circle-off') }}O chat não usa o grafo (falta o retriever graph)</span>
+    {% if access.can('admin') %}
+    <button type="button" class="btn btn-sm" hx-post="{{ base }}/chat" hx-swap="none">
+      <i class="li-message-circle-check when-idle" aria-hidden="true"></i><i class="li-loader-circle spin when-busy" aria-hidden="true"></i>
+      Usar o grafo no chat
+    </button>
+    {% endif %}
     {% endif %}
   </div>
+  {% elif access.can('admin') %}
+  {{ ui.alert('Use o botão “Ligar o grafo” para extrair o grafo dos documentos desta pasta. O servidor precisa de VLADE_GRAPH__DATABASE_URL.', 'warning', 'O grafo está desligado nesta pasta.') }}
   {% else %}
-  {{ ui.alert('A busca abaixo vai devolver um erro. O grafo é ligado ao criar uma pasta (opção “Grafo de conhecimento”), e o servidor precisa de VLADE_GRAPH__DATABASE_URL. Para usar o grafo com estes documentos, crie uma pasta com o grafo e envie os arquivos de novo.', 'warning', 'O grafo está desligado nesta pasta.') }}
+  {{ ui.alert('A busca abaixo vai devolver um erro. Peça a um administrador para ligar o grafo nesta pasta.', 'warning', 'O grafo está desligado nesta pasta.') }}
   {% endif %}
 
-  {# Progress of the graph jobs this browser follows: the last rebuild and the uploads. #}
-  <div x-data="graphJobs" data-slug="{{ kb.slug }}" data-kind="reindex" style="display: contents"
+  {# Progress of the graph jobs this browser follows: the last rebuild and the uploads.
+     data-started: the jobs that "turn on the graph" just created (graph.js keeps them). #}
+  <div x-data="graphJobs" data-slug="{{ kb.slug }}" data-kind="reindex" style="display: contents"{% if started %} data-started="{{ started|join(',') }}"{% endif %}
        @graph-reindex.window="started($event.detail)"><div x-ref="slot" style="display: contents"></div></div>
   <div x-data="graphJobs" data-slug="{{ kb.slug }}" data-kind="upload" style="display: contents"><div x-ref="slot" style="display: contents"></div></div>
 

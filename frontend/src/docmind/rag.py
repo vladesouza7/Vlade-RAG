@@ -278,3 +278,13 @@ class Rag:
             f"{_kb(slug)}/graph/reindex",
             params={"confirm": "true" if confirm else "false"},
         )
+
+    async def graph_enable(self, slug: str, settings: JSON, *, confirm: bool) -> JSON:
+        """Turn on the graph of a folder that exists (ADR-0039 of Vlade-RAG). Without
+        ``confirm``: the preview (documents, chunks, build)."""
+        return await self.request(
+            "POST",
+            f"{_kb(slug)}/graph/enable",
+            json=settings,
+            params={"confirm": "true" if confirm else "false"},
+        )

@@ -106,7 +106,7 @@ class ReindexKnowledgeBase:
             )
 
         documents = await repo.count_documents(ctx, kb.id)
-        chunks = await _count_published(self.deps, ctx, kb.id)
+        chunks = await count_published_chunks(self.deps, ctx, kb.id)
         batch = (new_embeddings or kb.config.embeddings).batch_size
         preview = ReindexPreview(
             knowledge_base=kb.slug,
@@ -319,7 +319,8 @@ def _merge(current: Any, override: Mapping[str, Any] | None, name: str) -> Any:
         raise InvalidArgument(f"Invalid {name} configuration: {exc.errors()[0]['msg']}") from exc
 
 
-async def _count_published(deps: Dependencies, ctx: TenantContext, kb_id: UUID) -> int:
+async def count_published_chunks(deps: Dependencies, ctx: TenantContext, kb_id: UUID) -> int:
+    """Published chunks of the base. Reindex and graph previews use it to show the cost."""
     total, after = 0, None
     while chunks := await deps.repository.list_published_chunks(
         ctx, kb_id, after=after, limit=PAGE
