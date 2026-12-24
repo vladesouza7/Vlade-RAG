@@ -9,6 +9,7 @@ Responde os endpoints que a tela de grafo do DocMind chama:
 Dados em SQLite (FTS5 para busca lexical) + networkx para vizinhanca.
 Nenhuma dependencia compilada.
 """
+
 from __future__ import annotations
 
 import json
@@ -16,7 +17,6 @@ import os
 import re
 import sqlite3
 import sys
-import threading
 import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -72,10 +72,17 @@ def grafo_da_kb(c: sqlite3.Connection, kb: str) -> nx.MultiDiGraph:
     g = nx.MultiDiGraph()
     for r in c.execute("SELECT name, type, description FROM entities WHERE kb = ?", (kb,)):
         g.add_node(r["name"], tipo=r["type"], descricao=r["description"] or "")
-    for r in c.execute("SELECT source, target, keywords, description, weight FROM relations WHERE kb = ?", (kb,)):
+    for r in c.execute(
+        "SELECT source, target, keywords, description, weight FROM relations WHERE kb = ?", (kb,)
+    ):
         if g.has_node(r["source"]) and g.has_node(r["target"]):
-            g.add_edge(r["source"], r["target"], keywords=r["keywords"] or "",
-                       description=r["description"] or "", weight=r["weight"] or 1.0)
+            g.add_edge(
+                r["source"],
+                r["target"],
+                keywords=r["keywords"] or "",
+                description=r["description"] or "",
+                weight=r["weight"] or 1.0,
+            )
     return g
 
 
@@ -95,7 +102,8 @@ def buscar_sementes(c: sqlite3.Connection, kb: str, consulta: str, limite: int) 
     if not nomes:
         alvo = f"%{consulta.strip()}%"
         for r in c.execute(
-            "SELECT name FROM entities WHERE kb = ? AND (name LIKE ? OR description LIKE ?) LIMIT ?",
+            "SELECT name FROM entities "
+            "WHERE kb = ? AND (name LIKE ? OR description LIKE ?) LIMIT ?",
             (kb, alvo, alvo, limite),
         ):
             nomes.append(r["name"])
@@ -109,8 +117,13 @@ def resposta_busca(kb: str, consulta: str, modo: str, top_k: int) -> dict:
             return {"entities": [], "relations": [], "chunks": [], "trace_id": None}
         if not consulta.strip():
             # sem consulta: devolve o grafo inteiro (visao geral) limitado por top_k
-            sementes = [r["name"] for r in c.execute(
-                "SELECT name FROM entities WHERE kb = ? ORDER BY mentions DESC LIMIT ?", (kb, top_k))]
+            sementes = [
+                r["name"]
+                for r in c.execute(
+                    "SELECT name FROM entities WHERE kb = ? ORDER BY mentions DESC LIMIT ?",
+                    (kb, top_k),
+                )
+            ]
         else:
             sementes = buscar_sementes(c, kb, consulta, top_k)
         if not sementes:
@@ -129,8 +142,11 @@ def resposta_busca(kb: str, consulta: str, modo: str, top_k: int) -> dict:
         escolhidos = set(list(escolhidos)[: max(top_k * 3, 60)])
 
         entidades = [
-            {"name": n, "type": (g.nodes[n].get("tipo") or "conceito"),
-             "description": g.nodes[n].get("descricao") or ""}
+            {
+                "name": n,
+                "type": (g.nodes[n].get("tipo") or "conceito"),
+                "description": g.nodes[n].get("descricao") or "",
+            }
             for n in escolhidos
         ]
         relacoes = []
@@ -141,12 +157,15 @@ def resposta_busca(kb: str, consulta: str, modo: str, top_k: int) -> dict:
                 if chave in vistos:
                     continue
                 vistos.add(chave)
-                relacoes.append({
-                    "source": u, "target": v,
-                    "keywords": dados.get("keywords") or "",
-                    "description": dados.get("description") or "",
-                    "weight": float(dados.get("weight") or 1.0),
-                })
+                relacoes.append(
+                    {
+                        "source": u,
+                        "target": v,
+                        "keywords": dados.get("keywords") or "",
+                        "description": dados.get("description") or "",
+                        "weight": float(dados.get("weight") or 1.0),
+                    }
+                )
         return {"entities": entidades, "relations": relacoes, "chunks": [], "trace_id": None}
 
 
@@ -157,7 +176,8 @@ def reindexar(kb: str) -> dict:
     arquivos = sorted(pasta.glob("*.md")) if pasta.is_dir() else []
     if not arquivos:
         return {"executed": False, "documents": 0, "jobs": [], "job_ids": []}
-    import ingest  # noqa: PLC0415  (import tardio: so no reindex)
+    import ingest
+
     total = ingest.reconstruir(kb, arquivos)
     return {"executed": True, "documents": total, "jobs": [], "job_ids": []}
 
@@ -175,9 +195,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(corpo)
 
     def log_message(self, fmt: str, *args) -> None:  # log enxuto
-        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+        sys.stderr.write(f"{self.address_string()} - {fmt % args}\n")
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         if self.path.startswith("/health"):
             with conectar() as c:
                 criar_schema(c)
@@ -186,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(404, {"detail": "not found"})
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         tam = int(self.headers.get("Content-Length") or 0)
         bruto = self.rfile.read(tam) if tam else b"{}"
         try:
@@ -194,7 +214,9 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             corpo = {}
 
-        m = re.match(r"^/v1/knowledge-bases/([^/]+)/graph/(search|reindex)$", self.path.split("?")[0])
+        m = re.match(
+            r"^/v1/knowledge-bases/([^/]+)/graph/(search|reindex)$", self.path.split("?")[0]
+        )
         if not m:
             self._json(404, {"detail": "not found"})
             return
@@ -213,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             self._json(200, reindexar(kb))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             self._json(500, {"detail": f"reindex falhou: {exc}"})
 
 
