@@ -17,6 +17,7 @@ avisa quando o upstream corrigir o problema.
    exemplo de provedor compatível; sem essas duas linhas o provider ``coarena``
    configurado no ``.env`` não chega ao container.
 """
+
 from __future__ import annotations
 
 import re
@@ -30,10 +31,9 @@ RUSTFS_RE = re.compile(
     r"      rustfs:\n        condition: service_healthy\n        required: false[^\n]*\n"
 )
 OPENROUTER_LINHA = "  VLADE_PROVIDERS__OPENROUTER__API_KEY: ${OPENROUTER_API_KEY:-}\n"
-COARENA_BLOCO = (
-    "  VLADE_PROVIDERS__COMPATIBLE__COARENA__BASE_URL: ${VLADE_PROVIDERS__COMPATIBLE__COARENA__BASE_URL:-}\n"
-    "  VLADE_PROVIDERS__COMPATIBLE__COARENA__API_KEY: ${VLADE_PROVIDERS__COMPATIBLE__COARENA__API_KEY:-}\n"
-)
+_COARENA = "VLADE_PROVIDERS__COMPATIBLE__COARENA__"
+# "  <var>: ${<var>:-}\n" for BASE_URL and API_KEY.
+COARENA_BLOCO = "".join(f"  {_COARENA}{k}: ${{{_COARENA}{k}:-}}\n" for k in ("BASE_URL", "API_KEY"))
 
 
 def main() -> int:

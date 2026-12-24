@@ -224,6 +224,26 @@ def test_delete_requires_confirmation_and_admin(api: Api) -> None:
     assert api.client.get(url, headers=api.reader).status_code == 404
 
 
+def test_delete_knowledge_base_requires_confirmation_and_admin(api: Api) -> None:
+    """ADR-0037: DELETE /v1/knowledge-bases/{kb} previews, then deletes the base."""
+    _load(api)
+    url = "/v1/knowledge-bases/trocas"
+    assert api.client.delete(f"{url}?confirm=true", headers=api.reader).status_code == 403
+    preview = api.client.delete(url, headers=api.admin)
+    assert preview.status_code == 200, preview.text
+    body = preview.json()
+    assert body["executed"] is False and body["slug"] == "trocas" and body["active_jobs"] == 0
+    assert body["will_delete"]["documents"] == 1 and body["will_delete"]["chunks"] >= 1
+    assert api.client.get(url, headers=api.reader).status_code == 200
+    done = api.client.delete(f"{url}?confirm=true", headers=api.admin).json()
+    assert done["executed"] is True and done["audit_event_id"]
+    assert api.client.get(url, headers=api.reader).status_code == 404
+    assert api.client.get("/v1/knowledge-bases", headers=api.reader).json() == []
+    again = api.client.delete(f"{url}?confirm=true", headers=api.admin)
+    assert again.status_code == 404
+    assert again.headers["content-type"] == "application/problem+json"
+
+
 def test_reindex_preview_confirm_and_conflict(api: Api) -> None:
     """Roadmap 4.2 (ADR-0027): a preview, a job, the new model, a 409 while it runs."""
     _load(api)
@@ -539,6 +559,49 @@ def test_graph_search_needs_an_enabled_base(api: Api) -> None:
     )
     assert r.status_code == 422
     assert r.headers["content-type"] == "application/problem+json"
+
+
+def test_enable_and_disable_the_graph_over_http(api: Api) -> None:
+    _needs_graph(api.runtime.deps.graph_index is not None)
+    r = api.client.post(
+        "/v1/knowledge-bases",
+        json={"slug": "depois", "name": "Depois", "config": KB_CONFIG},
+        headers=api.admin,
+    )
+    assert r.status_code == 201, r.text
+    r = api.client.post(
+        "/v1/knowledge-bases/depois/documents",
+        files={"file": ("ryrie.md", DOC_GRAPH.encode(), "text/markdown")},
+        headers=api.admin,
+    )
+    assert r.status_code == 202, r.text
+    assert api.drain() == 1  # no graph yet
+    url = "/v1/knowledge-bases/depois/graph/enable"
+    body = {"provider": "extractive", "model": "extractive"}
+    preview = api.client.post(url, json=body, headers=api.admin)
+    assert preview.status_code == 200, preview.text
+    p = preview.json()
+    assert (p["executed"], p["changed"], p["build"], p["documents"]) == (False, True, True, 1)
+    assert p["in_chat"] and p["graph"]["enabled"] and p["chunks"] >= 1 and p["job_ids"] == []
+    denied = api.client.post(url + "?confirm=true", json=body, headers=api.reader)
+    assert denied.status_code == 403
+    done = api.client.post(url + "?confirm=true", json=body, headers=api.admin).json()
+    assert done["executed"] and done["jobs"] == 1 and len(done["job_ids"]) == 1
+    assert done["retrievers"] == ["dense", "lexical", "graph"]
+    assert api.drain() == 1
+    found = api.client.post(
+        "/v1/knowledge-bases/depois/graph/search", json={"query": "Ryrie"}, headers=api.reader
+    )
+    assert found.status_code == 200 and "Charles Ryrie" in {
+        e["name"] for e in found.json()["entities"]
+    }
+    off = api.client.post("/v1/knowledge-bases/depois/graph/disable", headers=api.admin)
+    assert off.status_code == 200, off.text
+    assert off.json()["in_chat"] is False and off.json()["graph"]["enabled"] is False
+    bad = api.client.post(url, json={"mode": "deep"}, headers=api.admin)
+    assert bad.status_code == 422
+    hidden = api.client.post(url, json=body, headers=api.other)
+    assert hidden.status_code == 404
 
 
 def test_wiki_write_returns_the_stored_page(api: Api) -> None:

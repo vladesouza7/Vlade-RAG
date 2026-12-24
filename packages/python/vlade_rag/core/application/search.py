@@ -18,6 +18,7 @@ from vlade_rag.core.domain import (
     InvalidArgument,
     KnowledgeBase,
     MetadataFilter,
+    ProviderUnavailable,
     Query,
     QueryLogEntry,
     Role,
@@ -271,9 +272,11 @@ class Search:
             for r in retrievers
             if q.retrievers is None or r.name in q.retrievers
         ]
-        lists = await asyncio.gather(
-            *(r.retrieve(ctx, kb, q, cfg.top_k_per_retriever) for _, r, q in jobs)
+        outcomes = await asyncio.gather(
+            *(r.retrieve(ctx, kb, q, cfg.top_k_per_retriever) for _, r, q in jobs),
+            return_exceptions=True,
         )
+        lists, degraded = self._skip_failed_graph(jobs, outcomes)
         candidates = max(top_k, cfg.rerank.candidates) if use_rerank else top_k
         with self.deps.tracer.span("fusion", {sc.SPAN_KIND: sc.CHAIN, "vlade.lists": len(jobs)}):
             fused = self.deps.fusion.fuse(
@@ -300,11 +303,13 @@ class Search:
                 {"stage": "rerank", "adapter": cfg.rerank.model},
             )
         results = fused[:top_k]
-        await self._cache_put(ctx, cache_key, results)
-        if vector is not None:
-            await self.deps.semantic_cache.store(
-                ctx, kb.id, kb.epoch, vector, self._records(results)
-            )
+        # A result without the graph is partial: do not keep it, so the next query tries again.
+        if not degraded:
+            await self._cache_put(ctx, cache_key, results)
+            if vector is not None:
+                await self.deps.semantic_cache.store(
+                    ctx, kb.id, kb.epoch, vector, self._records(results)
+                )
         metrics = self.deps.metrics
         for (name, _, _), found in zip(jobs, lists, strict=True):
             # A derived query names its lists "dense#1": keep the low-cardinality retriever name.
@@ -317,6 +322,39 @@ class Search:
             {"stage": "retrieval", "adapter": "+".join(r.name for r in retrievers)},
         )
         return results
+
+    def _skip_failed_graph(
+        self,
+        jobs: Sequence[tuple[str, Any, Query]],
+        outcomes: Sequence[list[ScoredChunk] | BaseException],
+    ) -> tuple[list[list[ScoredChunk]], bool]:
+        """The lists of the retrievers, with an empty list for a graph whose provider failed.
+
+        The graph needs an LLM on each query. When that provider is unavailable and another
+        retriever answered, the query goes on without the graph (ADR-0032, decision 14). Any other
+        failure, or a graph that is the only retriever, still fails the query. The second value
+        is True when a list was skipped.
+        """
+        others = any(r.name != GraphRetriever.name for _, r, _ in jobs)
+        lists: list[list[ScoredChunk]] = []
+        degraded = False
+        for (_, retriever, _), outcome in zip(jobs, outcomes, strict=True):
+            if not isinstance(outcome, BaseException):
+                lists.append(outcome)
+                continue
+            skippable = (
+                others
+                and retriever.name == GraphRetriever.name
+                and isinstance(outcome, ProviderUnavailable)
+            )
+            if not skippable:
+                raise outcome
+            degraded = True
+            self.deps.metrics.counter(
+                "vlade_retriever_skipped_total", 1, {"retriever": retriever.name}
+            )
+            lists.append([])
+        return lists, degraded
 
     async def _transform(self, ctx: TenantContext, kb: KnowledgeBase, query: Query) -> list[Query]:
         """Apply ``retrieval.query_transform``. The first query returned is the original one."""

@@ -1,0 +1,11 @@
+{% import "macros.html" as ui %}
+{% set footer %}
+<button type="button" class="btn btn-ghost" @click="DocMind.closeModal()">Cancelar</button>
+{{ ui.submit('Criar pasta', 'folder-plus', form='create-kb-form') }}
+{% endset %}
+{% call ui.modal('Nova pasta', 'folder-plus', footer=footer) %}
+  <form id="create-kb-form" class="col" method="post" action="/folders"
+        hx-post="/folders" hx-target="#create-error" hx-swap="innerHTML">
+    {% with in_modal = true %}{% include "folders/create_form.html" %}{% endwith %}
+  </form>
+{% endcall %}

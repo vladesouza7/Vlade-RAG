@@ -42,8 +42,12 @@ from vlade_rag.core.ports import ChunkingParams, ClaimedJob, TextNormalizer
 _HEADING = re.compile(r"^(#{1,6}) +(.+)$", re.MULTILINE)
 
 
+def knowledge_base_prefix(kb_id: UUID) -> str:
+    return f"kb/{kb_id}/"
+
+
 def document_prefix(kb_id: UUID, document_id: UUID) -> str:
-    return f"kb/{kb_id}/docs/{document_id}/"
+    return f"{knowledge_base_prefix(kb_id)}docs/{document_id}/"
 
 
 def original_key(kb_id: UUID, document_id: UUID, content_hash: str) -> str:

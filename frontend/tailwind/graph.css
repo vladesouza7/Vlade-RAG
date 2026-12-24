@@ -1,0 +1,37 @@
+/* Graph screen (ported from DocMind). */
+@layer components {
+  /* ---------- Grafo ---------- */
+  .graph-jobs { display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.875rem; }
+  .graph-jobs > .row > i { font-size: 1.25rem; color: var(--brand-text); }
+  .graph-search { margin-top: 0.25rem; }
+  .graph-card { overflow: hidden; }
+  .graph-view { position: relative; }
+  .graph-canvas { overflow-x: auto; }
+  .graph-view svg { display: block; width: 100%; min-width: 45rem; height: auto; background: radial-gradient(circle at 50% 40%, var(--surface) 0%, var(--surface-2) 100%); }
+  .graph-edges line { stroke: var(--border-strong); stroke-linecap: round; transition: opacity var(--t); }
+  .graph-edges line.dim { opacity: 0.12; }
+  .graph-node { cursor: pointer; outline: none; transition: opacity var(--t); }
+  .graph-node circle { stroke: var(--surface); stroke-width: 2; transition: r var(--t); }
+  .graph-node text { font-size: 11px; font-weight: 600; text-anchor: middle; fill: var(--heading); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+  .graph-node:hover circle, .graph-node:focus-visible circle, .graph-node.active circle { stroke: var(--heading); }
+  .graph-node.dim { opacity: 0.25; }
+  .graph-legend { display: flex; flex-wrap: wrap; gap: 0.375rem 1rem; padding: 0.75rem 1rem; border-top: 1px solid var(--border); font-size: 0.8125rem; color: var(--text); }
+  .graph-legend span { display: inline-flex; align-items: center; gap: 0.375rem; }
+  .graph-legend i, .dot { display: inline-block; width: 0.625rem; height: 0.625rem; border-radius: 50%; flex-shrink: 0; }
+  .graph-detail { position: absolute; top: 0.75rem; right: 0.75rem; width: min(20rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); overflow: auto; padding: 0.875rem 1rem; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-lg); font-size: 0.875rem; display: flex; flex-direction: column; gap: 0.5rem; animation: pop 0.14s ease; }
+  .graph-detail b { color: var(--heading); }
+  .graph-detail p { line-height: 1.55; }
+  .graph-detail ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.5rem; border-top: 1px solid var(--border); padding-top: 0.5rem; }
+  .graph-desc { margin: 0; padding-left: 1.125rem; list-style: disc; display: flex; flex-direction: column; gap: 0.25rem; }
+  .graph-desc li::marker { color: var(--muted); }
+  .graph-detail ul.graph-desc { padding: 0 0 0 1.125rem; border-top: 0; list-style: disc; gap: 0.25rem; }
+  .graph-desc-text { line-height: 1.55; }
+  .graph-table { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+  .graph-table summary { padding: 0.75rem 1rem; font-weight: 650; color: var(--heading); cursor: pointer; font-size: 0.9375rem; }
+  .graph-table table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+  .graph-table th, .graph-table td { padding: 0.5rem 1rem; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
+  .graph-table th { color: var(--muted); font-weight: 650; background: var(--surface-2); }
+  .graph-table td { color: var(--text); }
+  .graph-table td:first-child { color: var(--heading); font-weight: 600; white-space: nowrap; }
+  .graph-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+}

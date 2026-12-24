@@ -1,0 +1,18 @@
+.bin
+.venv
+.pytest_cache
+.ruff_cache
+**/__pycache__
+tests
+tailwind
+Makefile
+
+# Secrets: keep keys, passwords and tokens out of the build context.
+**/.env
+**/.env.*
+**/*.env
+**/secrets
+**/*.pem
+**/*.key
+**/*.bak
+**/*.bak-*

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Erro · DocMind{% endblock %}
+{% block body %}
+<main class="welcome">
+  <div class="card welcome-box" style="max-width: 32rem">
+    {% call ui.empty('circle-alert', 'Algo deu errado') %}
+      <p data-message="{{ message }}">{{ message }}</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="/">{{ ui.icon('house') }} Voltar ao início</a>
+      </div>
+    {% endcall %}
+  </div>
+</main>
+{% endblock %}

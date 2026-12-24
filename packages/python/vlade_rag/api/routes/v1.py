@@ -19,12 +19,15 @@ from vlade_rag.api.schemas import (
     DocumentOut,
     EvaluationIn,
     EvaluationOut,
+    GraphEnableIn,
     GraphReindexOut,
     GraphSearchIn,
     GraphSearchOut,
+    GraphSettingsOut,
     IngestOut,
     JobOut,
     KnowledgeBaseCreate,
+    KnowledgeBaseDeletionOut,
     KnowledgeBaseOut,
     MeOut,
     QueryIn,
@@ -47,6 +50,9 @@ from vlade_rag.core.application import (
     AnswerQuery,
     CreateKnowledgeBase,
     DeleteDocument,
+    DeleteKnowledgeBase,
+    DisableGraph,
+    EnableGraph,
     GetDocument,
     GetIngestionStatus,
     GetKnowledgeBase,
@@ -93,6 +99,15 @@ async def create_knowledge_base(
 @router.get("/knowledge-bases/{kb}", response_model=KnowledgeBaseOut)
 async def get_knowledge_base(kb: str, ctx: CtxDep, rt: RuntimeDep) -> KnowledgeBaseOut:
     return KnowledgeBaseOut.of(await GetKnowledgeBase(rt.deps).execute(ctx, kb))
+
+
+@router.delete("/knowledge-bases/{kb}", response_model=KnowledgeBaseDeletionOut)
+async def delete_knowledge_base(
+    kb: str, ctx: CtxDep, rt: RuntimeDep, confirm: bool = False
+) -> KnowledgeBaseDeletionOut:
+    """Without ``confirm``: a preview. With ``confirm``: delete the base and all it holds."""
+    report = await DeleteKnowledgeBase(rt.deps).execute(ctx, knowledge_base=kb, confirm=confirm)
+    return KnowledgeBaseDeletionOut.of(report)
 
 
 @router.post(
@@ -285,6 +300,33 @@ async def graph_reindex(
         jobs=result.jobs,
         job_ids=list(result.job_ids),
     )
+
+
+@router.post("/knowledge-bases/{kb}/graph/enable", response_model=GraphSettingsOut)
+async def graph_enable(
+    kb: str, body: GraphEnableIn, ctx: CtxDep, rt: RuntimeDep, confirm: bool = False
+) -> GraphSettingsOut:
+    """Turn on the graph of a base that exists (ADR-0039). Without ``confirm``: a preview with
+    the documents and chunks a build reads. With it: store the settings and enqueue the build."""
+    result = await EnableGraph(rt.deps).execute(
+        ctx,
+        knowledge_base=kb,
+        provider=body.provider,
+        model=body.model,
+        max_output_tokens=body.max_output_tokens,
+        mode=body.mode,
+        use_in_chat=body.use_in_chat,
+        build=body.build,
+        confirm=confirm,
+    )
+    return GraphSettingsOut.of(result)
+
+
+@router.post("/knowledge-bases/{kb}/graph/disable", response_model=GraphSettingsOut)
+async def graph_disable(kb: str, ctx: CtxDep, rt: RuntimeDep) -> GraphSettingsOut:
+    """Turn off the graph of a base and remove the 'graph' retriever (ADR-0039). The graph data
+    stays; a later enable builds the graph again."""
+    return GraphSettingsOut.of(await DisableGraph(rt.deps).execute(ctx, knowledge_base=kb))
 
 
 @router.get("/knowledge-bases/{kb}/wiki/pages", response_model=list[WikiPageOut])

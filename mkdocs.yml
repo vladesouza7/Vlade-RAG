@@ -10,6 +10,64 @@ docs_dir: docs
 site_dir: site
 use_directory_urls: true
 
+# Menu do site. Cada página nova, inclusive cada ADR, precisa de uma linha aqui:
+# o build com --strict falha se uma página fica fora do menu (validation.nav.omitted_files).
+nav:
+  - index.md
+  - GUIA-INICIANTE.md
+  - PROJECT_SPEC.md
+  - Arquitetura:
+      - Documento de arquitetura: ARCHITECTURE.md
+      - Modelo C4: ARCHITECTURE-C4.md
+  - MCP_SPEC.md
+  - ROADMAP.md
+  - ADRs:
+      - adr/README.md
+      - adr/0001-licenca-mit.md
+      - adr/0002-arquitetura-ports-adapters.md
+      - adr/0003-divisao-rust-python.md
+      - adr/0004-postgresql-pgvector.md
+      - adr/0005-busca-lexica.md
+      - adr/0006-armazenamento-de-objetos.md
+      - adr/0007-cache-valkey.md
+      - adr/0008-modelos-padrao.md
+      - adr/0009-idiomas-do-projeto.md
+      - adr/0010-extracao-docling.md
+      - adr/0011-orquestracao-kestra-langgraph.md
+      - adr/0012-multi-tenancy-rls.md
+      - adr/0013-mcp-qualquer-cliente.md
+      - adr/0014-sem-human-in-the-loop-v1.md
+      - adr/0015-observabilidade.md
+      - adr/0016-asyncpg-e-migracoes-sql.md
+      - adr/0017-minio-deixa-de-ser-o-servico-s3-de-exemplo.md
+      - adr/0018-reranker-por-api-primeiro.md
+      - adr/0019-transformadores-de-consulta-e-retriever-fuzzy.md
+      - adr/0020-metas-de-latencia-e-de-vazao.md
+      - adr/0021-rustfs-servico-s3-de-exemplo.md
+      - adr/0022-retriever-bm25-com-pg-search.md
+      - adr/0023-motor-de-consulta-langgraph.md
+      - adr/0024-gate-de-qualidade-na-ci.md
+      - adr/0025-avaliacao-de-respostas-com-ragas.md
+      - adr/0026-arize-phoenix-no-lugar-do-langfuse.md
+      - adr/0027-reindexacao-sem-parada.md
+      - adr/0028-download-de-uri-de-origem.md
+      - adr/0029-conectores-de-origem.md
+      - adr/0030-cache-semantico.md
+      - adr/0031-oidc-oauth21.md
+      - adr/0032-grafo-de-conhecimento-com-lightrag.md
+      - adr/0033-okf-e-llm-wiki.md
+      - adr/0034-parser-leve-pdf-docx.md
+      - adr/0035-publicacao-pypi-suspensa.md
+      - adr/0036-resposta-a-mensagens-sociais.md
+      - adr/0037-exclusao-de-base-de-conhecimento.md
+      - adr/0038-interface-web-docmind-htmx.md
+      - adr/0039-ligar-o-grafo-numa-base-existente.md
+  - Operação:
+      - operacao/README.md
+      - operacao/implantacao.md
+  - Referência:
+      - referencia/VLADE-RAG.original.md
+
 theme:
   name: material
   language: pt-BR
@@ -46,7 +104,19 @@ markdown_extensions:
   - fenced_code
   - pymdownx.highlight:
       anchor_linenums: true
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      # Mermaid diagrams, for example the C4 diagrams in ARCHITECTURE-C4.md.
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+# Local copy of Mermaid 11.17.2 (MIT, from the npm package). With a global
+# mermaid object, the Material theme does not load Mermaid from unpkg.com, so
+# the diagrams also render offline or when the CDN is blocked. Material 9.8.2
+# expects Mermaid 11.
+extra_javascript:
+  - assets/vendor/mermaid/mermaid.min.js
 
 validation:
   links:
@@ -54,7 +124,8 @@ validation:
     anchors: warn
     absolute_links: ignore
   nav:
-    not_found: ignore
+    not_found: warn
+    omitted_files: warn
 
 extra:
   social:

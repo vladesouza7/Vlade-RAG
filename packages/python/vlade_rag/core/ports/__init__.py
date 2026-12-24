@@ -32,6 +32,7 @@ from vlade_rag.core.domain import (
     JobKind,
     KnowledgeBase,
     KnowledgeBaseConfig,
+    KnowledgeBaseDeletionReport,
     Message,
     Metadata,
     MetadataFilter,
@@ -177,7 +178,11 @@ class KnowledgeRepository(Protocol):
 
     async def update_knowledge_base_config(
         self, ctx: TenantContext, kb_id: UUID, config: KnowledgeBaseConfig
-    ) -> KnowledgeBase: ...
+    ) -> KnowledgeBase:
+        """Store ``config`` and bump the epoch, so the search caches of the old configuration
+        are never read again."""
+        ...
+
     async def list_current_versions(
         self, ctx: TenantContext, kb_id: UUID
     ) -> list[tuple[Document, DocumentVersion]]:
@@ -273,6 +278,16 @@ class KnowledgeRepository(Protocol):
         """Delete (or preview) a document. Returns the report and the object storage keys."""
         ...
 
+    async def delete_knowledge_base(
+        self, ctx: TenantContext, kb_id: UUID, *, dry_run: bool
+    ) -> KnowledgeBaseDeletionReport:
+        """Delete (or preview) a base with its documents, versions, chunks, vectors and jobs.
+
+        Without ``dry_run``, raise ``Conflict`` when the base has a pending or running job, and
+        mark the active embedding space of the base ``retired``: the caller drops its index and
+        deletes it. Objects, graph, wiki and cache are the caller's work (ADR-0037)."""
+        ...
+
 
 @runtime_checkable
 class VectorIndex(Protocol):
@@ -356,6 +371,10 @@ class GraphIndex(Protocol):
         self, ctx: TenantContext, kb: KnowledgeBase, document_id: UUID
     ) -> int:
         """Remove every version of the document from the graph. Returns the versions removed."""
+        ...
+
+    async def delete_knowledge_base(self, ctx: TenantContext, kb: KnowledgeBase) -> int:
+        """Remove the whole partition of the base. Returns the documents it held."""
         ...
 
     async def search(

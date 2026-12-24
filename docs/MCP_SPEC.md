@@ -233,7 +233,7 @@ Saída:
 }
 ```
 
-A versão 1 não faz streaming pelo MCP. Durante a geração, o servidor envia notificações de progresso se o cliente informa um `progressToken`.
+A versão 1 não faz streaming pelo MCP. O servidor não envia notificações de progresso: a ferramenta devolve a resposta completa quando a geração termina.
 
 ### 5.5. `vlade_get_document`
 
@@ -794,10 +794,10 @@ Valores padrão por chave. A configuração do tenant muda os valores.
 
 | Grupo | Ferramentas | Limite |
 |---|---|---|
-| Leitura leve | `vlade_list_knowledge_bases`, `vlade_get_document`, `vlade_get_ingestion_status`, resources | 120 por minuto |
-| Busca | `vlade_search` | 60 por minuto |
-| Geração | `vlade_query` | 20 por minuto |
-| Escrita | `vlade_ingest_document` | 30 por minuto |
+| Leitura leve | `vlade_list_knowledge_bases`, `vlade_get_document`, `vlade_get_ingestion_status`, `vlade_wiki_read`, `vlade_wiki_lint`, resources, prompts | 120 por minuto |
+| Busca | `vlade_search`, `vlade_search_graph` | 60 por minuto |
+| Geração | `vlade_query`, `vlade_wiki_synthesize` | 20 por minuto |
+| Escrita | `vlade_ingest_document`, `vlade_wiki_write` | 30 por minuto |
 | Administração | `vlade_delete_document`, `vlade_reindex_knowledge_base`, `vlade_evaluate` | 10 por minuto |
 
 ## 9. Erros

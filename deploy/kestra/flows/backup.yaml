@@ -41,9 +41,13 @@ tasks:
 
   - id: sync_objects
     type: io.kestra.plugin.scripts.shell.Commands
-    containerImage: minio/mc:latest
+    containerImage: amazon/aws-cli:2
     env:
-      MC_HOST_source: "{{ vars.vlade_backup_source_alias }}"
-      MC_HOST_target: "{{ vars.vlade_backup_target_alias }}"
+      SOURCE_ACCESS_KEY_ID: "{{ secrets.VLADE_OBJECT_S3_ACCESS_KEY }}"
+      SOURCE_SECRET_ACCESS_KEY: "{{ secrets.VLADE_OBJECT_S3_SECRET_KEY }}"
+      TARGET_ACCESS_KEY_ID: "{{ secrets.VLADE_BACKUP_S3_ACCESS_KEY }}"
+      TARGET_SECRET_ACCESS_KEY: "{{ secrets.VLADE_BACKUP_S3_SECRET_KEY }}"
+      AWS_DEFAULT_REGION: "{{ vars.vlade_backup_s3_region }}"
     commands:
-      - mc mirror --overwrite source/{{ vars.vlade_object_bucket }} target/{{ vars.vlade_backup_bucket }}/objects/
+      - AWS_ACCESS_KEY_ID="$SOURCE_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$SOURCE_SECRET_ACCESS_KEY" aws s3 sync s3://{{ vars.vlade_object_bucket }} {{ workingDir }}/objects --endpoint-url {{ vars.vlade_object_endpoint }}
+      - AWS_ACCESS_KEY_ID="$TARGET_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$TARGET_SECRET_ACCESS_KEY" aws s3 sync {{ workingDir }}/objects s3://{{ vars.vlade_backup_bucket }}/objects/

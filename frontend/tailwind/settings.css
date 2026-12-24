@@ -1,0 +1,36 @@
+/* Settings screen (ported from DocMind). */
+@layer components {
+  /* ---------- Settings ---------- */
+  .setting { display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .setting:last-child { border-bottom: 0; }
+  .setting h3 { font-size: 0.9375rem; }
+  .setting p { color: var(--muted); font-size: 0.8125rem; margin-top: 0.125rem; }
+  .meter { padding: 1.125rem 1.25rem; }
+  /* ---------- Configurações ---------- */
+  .settings-page { display: flex; flex-direction: column; gap: 1rem; max-width: 46rem; width: 100%; margin: 0 auto; }
+  .settings-page .col { gap: 1rem; }
+  .meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; padding: 0.5rem 1.25rem 1.25rem; }
+  .meters .meter { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.875rem 1rem; border-radius: var(--r); background: var(--surface-2); border: 1px solid var(--border); }
+  .meter-label { font-size: 0.8125rem; color: var(--muted); }
+  .meter-value b { font-size: 1.375rem; color: var(--heading); letter-spacing: -0.01em; }
+  @media (max-width: 40rem) { .meters { grid-template-columns: 1fr; } }
+  .secret-list { display: flex; flex-direction: column; padding: 0 0.75rem 0.5rem; }
+  .secret-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.5rem; border-top: 1px solid var(--border); }
+  .secret-row:first-child { border-top: 0; }
+  .secret-ico { width: 2.25rem; height: 2.25rem; border-radius: var(--r-sm); display: grid; place-items: center; flex-shrink: 0; background: var(--surface-2); color: var(--muted); font-size: 1.125rem; }
+  .secret-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
+  .secret-label { font-size: 0.8125rem; color: var(--muted); }
+  .secret-value { color: var(--heading); font-size: 0.9375rem; overflow-wrap: anywhere; }
+  .secret-value.masked { color: var(--muted); letter-spacing: 0.12em; }
+  /* ---------- Escolha do ícone (Configurações → Aparência) ---------- */
+  .mascot-picker { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .mascot-option {
+    display: flex; flex-direction: column; align-items: center; gap: 0.25rem; width: 4.75rem; padding: 0.5rem 0.25rem 0.375rem;
+    border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--muted);
+    font-size: 0.75rem; cursor: pointer; transition: border-color var(--t), background var(--t), color var(--t);
+  }
+  .mascot-option:hover { border-color: var(--brand); color: var(--text); }
+  .mascot-option[aria-checked='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--heading); font-weight: 600; box-shadow: 0 0 0 1px var(--brand); }
+  .mascot-option:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .mascot-upload { display: grid; place-items: center; width: 40px; height: 40px; border: 1px dashed var(--border-strong); border-radius: 22%; font-size: 1.25rem; }
+}

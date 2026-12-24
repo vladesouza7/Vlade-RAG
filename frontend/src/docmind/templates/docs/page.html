@@ -1,0 +1,95 @@
+{#- Documents of a folder. Context: page context plus slug, rows (routes/docs.py row_view),
+    list_error, can_upload, can_delete, summary, ready, max_upload, okf_example. The Alpine
+    component docsPage (static/js/docs.js) keeps the names given in this browser, the filters,
+    the search and the uploads; the server renders the rows. -#}
+{% extends "layout.html" %}
+{% block content %}
+{% set base = '/f/' ~ quote(slug) ~ '/docs' %}
+{% set total = rows|length %}
+<div class="docs-page"
+     x-data='docsPage({{ {"slug": slug, "base": base, "maxUpload": max_upload, "canUpload": can_upload, "complete": not list_error}|tojson }})'
+     @dragover.prevent="dragOver()" @dragleave="dragLeave($event)" @drop.prevent="drop($event)"
+     @docs-done.window="done($event.detail)" @docs-deleted.window="forget($event.detail)">
+  <header class="docs-head">
+    <div>
+      <h1>Documentos</h1>
+      <p class="docs-count" x-text="summary">{{ summary }}</p>
+    </div>
+    <div class="docs-actions">
+      <div class="search-pill" x-show="total > 3"{% if total <= 3 %} style="display: none"{% endif %}>
+        {{ ui.icon('search') }}
+        <input placeholder="Procurar arquivo" aria-label="Procurar documento pelo nome" x-model="filter">
+      </div>
+      {% if can_upload %}
+      <input type="file" multiple hidden x-ref="file" @change="upload($event.target.files); $event.target.value = ''">
+      <button type="button" class="btn btn-primary" :disabled="busy" @click="$refs.file.click()">
+        <i class="li-upload" x-show="!busy" aria-hidden="true"></i>
+        <i class="li-loader-circle spin" x-show="busy" x-cloak aria-hidden="true"></i>
+        <span x-text="busy ? 'Enviando ' + Math.min(progress.done + 1, progress.total) + ' de ' + progress.total : 'Enviar arquivos'">Enviar arquivos</span>
+      </button>
+      {% endif %}
+    </div>
+  </header>
+
+  <template x-if="errors.length">
+    <div class="alert danger" role="alert">
+      {{ ui.icon('circle-alert') }}
+      <div>
+        <b>Alguns arquivos não foram enviados:</b>
+        <ul class="upload-errors">
+          <template x-for="(e, i) in errors" :key="i"><li x-text="e"></li></template>
+        </ul>
+      </div>
+    </div>
+  </template>
+
+  {% if can_upload %}
+  <button type="button" class="dropline" :class="{ over: over }" @click="$refs.file.click()" :disabled="busy">
+    <i class="li-cloud-upload" x-show="!busy" aria-hidden="true"></i>
+    <i class="li-loader-circle spin" x-show="busy" x-cloak aria-hidden="true"></i>
+    <span x-text="over ? 'Solte para enviar' : busy ? 'Enviando arquivos…' : 'Arraste arquivos para cá ou clique para escolher'">Arraste arquivos para cá ou clique para escolher</span>
+  </button>
+  <ul class="upload-queue" x-show="queue.length" x-cloak aria-label="Arquivos sendo enviados">
+    <template x-for="(f, i) in queue" :key="i">
+      <li :class="f.state">
+        <i :class="queueIcon(f)" aria-hidden="true"></i>
+        <span class="truncate grow" x-text="f.name"></span>
+        <span class="upload-size" x-text="DocMind.formatBytes(f.size)"></span>
+        <span class="upload-state" x-text="queueLabel(f)"></span>
+      </li>
+    </template>
+  </ul>
+  {% else %}
+  {{ ui.alert('Para enviar arquivos, conecte com uma chave que tenha o papel writer ou admin.', 'info', 'Esta chave só lê os documentos.') }}
+  {% endif %}
+
+  <details class="disclosure">
+    <summary>{{ ui.icon('scroll-text') }}Documento OKF: Markdown com tipo, status e título{{ ui.icon('chevron-down', 'chev') }}</summary>
+    <div class="disclosure-body">
+      <p class="small muted">
+        Um arquivo Markdown pode começar com um cabeçalho OKF v0.2. O servidor usa o <code>title</code> como nome do documento e grava os campos
+        nos trechos. No chat, o filtro OKF usa os campos <code>type</code> e <code>status</code>.
+      </p>
+      <pre class="code-block">{{ okf_example }}</pre>
+      <div>
+        <a class="btn btn-sm" href="{{ base }}/okf-example.md" download="exemplo-okf.md" hx-boost="false">{{ ui.icon('download') }}Baixar o exemplo</a>
+      </div>
+    </div>
+  </details>
+
+  <div class="doc-filters" role="group" aria-label="Mostrar documentos" x-show="total > 0"{% if not total %} style="display: none"{% endif %}>
+    {% for value, label, n in [('all', 'Todos', total), ('ready', 'Prontos', ready), ('pending', 'Não prontos', total - ready)] %}
+    <button type="button" class="doc-filter" aria-pressed="{{ 'true' if value == 'all' else 'false' }}"
+            :aria-pressed="String(show === '{{ value }}')" @click="show = '{{ value }}'">
+      {{ label }} <span class="n" x-text="count('{{ value }}')">{{ n }}</span>
+    </button>
+    {% endfor %}
+  </div>
+
+  <p class="docs-empty" x-show="total > 0 && shownCount === 0" x-text="emptyText" style="display: none"></p>
+
+  <div id="doc-list">
+    {% include "docs/partials/list.html" %}
+  </div>
+</div>
+{% endblock %}

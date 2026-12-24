@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  {# historyCacheSize 0: going back loads the page again instead of restoring a snapshot of the
+     DOM that Alpine already changed. #}
+  <meta name="htmx-config" content='{"historyCacheSize":0,"refreshOnHistoryMiss":true,"defaultSwapStyle":"innerHTML","scrollIntoViewOnBoost":false}'>
+  <title>{% block title %}DocMind{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="data:,">
+  <script src="{{ static('js/boot.js') }}"></script>
+  <link rel="stylesheet" href="{{ static('vendor/lucide/lucide.css') }}">
+  <link rel="stylesheet" href="{{ static('css/app.css') }}">
+  <script defer src="{{ static('vendor/htmx.min.js') }}"></script>
+  <script defer src="{{ static('js/app.js') }}"></script>
+  {# hx-boost swaps only <body>: a script of one screen must already be here when the user
+     navigates to it. Each file only registers Alpine components in alpine:init. #}
+  {% for name in ('richtext', 'chat', 'docs', 'search', 'wiki', 'graph') %}
+  <script defer src="{{ static('js/' ~ name ~ '.js') }}"></script>
+  {% endfor %}
+  <script defer src="{{ static('vendor/alpine.min.js') }}"></script>
+</head>
+<body hx-boost="true" x-data>
+  {% block body %}{% endblock %}
+
+  <div id="modal"></div>
+
+  <div class="toasts" aria-live="polite" aria-relevant="additions">
+    <template x-for="t in $store.toasts.items" :key="t.id">
+      <div class="toast" :class="t.kind" role="status">
+        <i :class="t.kind === 'success' ? 'li-circle-check' : t.kind === 'error' ? 'li-circle-alert' : 'li-info'" aria-hidden="true"></i>
+        <span class="grow" x-text="t.text"></span>
+        <button type="button" class="icon-btn" aria-label="Fechar aviso" @click="$store.toasts.remove(t.id)"><i class="li-x"></i></button>
+      </div>
+    </template>
+  </div>
+
+  {% if flash %}<template data-flash data-kind="{{ flash.kind }}" data-text="{{ flash.text }}"></template>{% endif %}
+</body>
+</html>

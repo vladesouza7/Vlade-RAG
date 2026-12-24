@@ -219,6 +219,26 @@ async def test_index_search_replace_and_delete(graph: LightRAGGraphIndex) -> Non
     assert empty.entities == () and empty.chunk_hits == ()
 
 
+async def test_delete_knowledge_base_drops_the_workspace(
+    graph: LightRAGGraphIndex, llm: FakeGraphLLM
+) -> None:
+    """ADR-0037: one pass over the LightRAG storages, no extraction to rebuild shared entities."""
+    ctx = _ctx()
+    kb, other = _kb(ctx), _kb(ctx)
+    for base, text in ((kb, GRUDEM), (kb, RYRIE), (other, RYRIE)):
+        doc, version = uuid7(), uuid7()
+        await graph.index_document(ctx, base, doc, version, _chunks(base, doc, version, [text]))
+    calls = len(llm.extractions())
+
+    assert await graph.delete_knowledge_base(ctx, kb) == 2
+    assert len(llm.extractions()) == calls
+    empty = await graph.search(ctx, kb, "Wayne Grudem e Charles Ryrie", mode="hybrid", top_k=10)
+    assert empty.entities == () and empty.chunk_hits == ()
+    kept = await graph.search(ctx, other, "Charles Ryrie", mode="hybrid", top_k=10)
+    assert kept.chunk_hits  # another base of the same tenant keeps its graph
+    assert await graph.delete_knowledge_base(ctx, kb) == 0
+
+
 async def test_extraction_uses_the_language_of_the_base(
     graph: LightRAGGraphIndex, llm: FakeGraphLLM
 ) -> None:

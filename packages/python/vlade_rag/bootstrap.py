@@ -57,6 +57,15 @@ class ProviderClients:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._clients: dict[str, Any] = {}
+        self._catalogs: dict[str, Any] = {}
+
+    def catalog(self, provider: str) -> Any:
+        """The shared ``ModelCatalog`` of a provider: its model list is read once."""
+        if provider not in self._catalogs:
+            from vlade_rag.generation.providers.openai_compatible import ModelCatalog
+
+            self._catalogs[provider] = ModelCatalog(self.get(provider))
+        return self._catalogs[provider]
 
     def get(self, provider: str) -> Any:
         if provider in self._clients:
@@ -85,6 +94,7 @@ class ProviderClients:
         for client in self._clients.values():
             await client.aclose()
         self._clients.clear()
+        self._catalogs.clear()
 
 
 def builtin_plugins(
@@ -126,10 +136,13 @@ def builtin_plugins(
             from vlade_rag.generation.providers.openai_compatible import OpenAICompatibleLLM
 
             reasoning = None
+            catalog = None
             if provider == "openrouter":
                 think = clients.settings.providers.openrouter.think
-                reasoning = None if think is None else {"enabled": think}
-            return OpenAICompatibleLLM(clients.get(provider), provider, reasoning)
+                if think is not None:
+                    reasoning = {"enabled": think}
+                    catalog = clients.catalog(provider)
+            return OpenAICompatibleLLM(clients.get(provider), provider, reasoning, catalog)
 
         return factory
 

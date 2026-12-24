@@ -17,9 +17,10 @@ Os flows leem estes valores do namespace Kestra `vlade`:
 | Nome | Tipo | Uso |
 |---|---|---|
 | `vars.vlade_api_url` | variável | URL base da API, por exemplo `http://api:8000` |
-| `vars.vlade_backup_db_host`, `vars.vlade_backup_bucket`, `vars.vlade_backup_s3_region`, `vars.vlade_backup_source_alias`, `vars.vlade_backup_target_alias`, `vars.vlade_object_bucket` | variáveis | Destino do backup |
+| `vars.vlade_backup_db_host`, `vars.vlade_backup_bucket`, `vars.vlade_backup_s3_region`, `vars.vlade_object_bucket`, `vars.vlade_object_endpoint` | variáveis | Destino e origem do backup. O `vlade_object_endpoint` é a URL do S3 de origem, por exemplo `http://rustfs:9000` |
 | `secrets.VLADE_API_KEY` | segredo | Chave de serviço com papel `admin` no tenant |
-| `secrets.VLADE_BACKUP_DB_PASSWORD`, `secrets.VLADE_BACKUP_S3_ACCESS_KEY`, `secrets.VLADE_BACKUP_S3_SECRET_KEY` | segredos | Credenciais do backup |
+| `secrets.VLADE_BACKUP_DB_PASSWORD`, `secrets.VLADE_BACKUP_S3_ACCESS_KEY`, `secrets.VLADE_BACKUP_S3_SECRET_KEY` | segredos | Credenciais do S3 de destino do backup |
+| `secrets.VLADE_OBJECT_S3_ACCESS_KEY`, `secrets.VLADE_OBJECT_S3_SECRET_KEY` | segredos | Credenciais do S3 de origem (o bucket de objetos do Vlade-RAG) |
 
 As chaves de serviço são criadas com `vlade-rag key create --tenant <slug> --roles admin --name kestra`. O valor vai para o cofre do Kestra, nunca para o arquivo do flow.
 

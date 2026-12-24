@@ -139,7 +139,7 @@ O grafo de conhecimento (LightRAG) extrai entidades e relações dos documentos.
 
 1. Defina `VLADE_GRAPH_DB_PASSWORD` no `.env` antes do primeiro `up`. O PostgreSQL cria a base `vlade_graph` só num volume novo.
 2. Defina `VLADE_GRAPH__DATABASE_URL` com a mesma senha. O `.env.example` mostra o formato.
-3. Na configuração da base, defina `graph.enabled` como `true` e `graph.model` com o modelo de extração.
+3. Na configuração da base, defina `graph.enabled` como `true` e `graph.model` com o modelo de extração. Numa base que já existe, use a rota `POST /v1/knowledge-bases/{kb}/graph/enable` ou o botão "Ligar o grafo" da tela Grafo do DocMind.
 
 A LLM-Wiki gera páginas OKF por base de conhecimento. Para ligar a wiki, defina `VLADE_WIKI__ENABLED=true` no `.env` e suba a API de novo. A API e o servidor MCP gravam as páginas no volume `wikidata`.
 
@@ -157,7 +157,7 @@ O [guia de implantação](operacao/implantacao.md) e a [arquitetura](ARCHITECTUR
 
 Quando os perfis `prod` e `phoenix` estão ativos, o Grafana responde em `http://localhost:3000` e o Phoenix em `http://localhost:6006`.
 
-Para testar uma base num chat, suba também o perfil `chat`: `docker compose --profile dev --profile chat up -d --build`. O chat responde em `http://localhost:8501`. Veja o [README do chat](../examples/chat-streamlit/README.md).
+Para usar uma base pela interface web, suba também o perfil `docmind`: `docker compose --profile dev --profile docmind up -d --build`. O DocMind responde em `http://localhost:8088`. Veja o [README do DocMind](../frontend/README.md).
 
 ## 7. Problemas comuns
 
@@ -185,7 +185,7 @@ Esse arquivo é um ajuste local. Ele não precisa entrar no repositório.
 | Documento | O que você encontra |
 |---|---|
 | [README](../README.md) | Visão geral, instalação e exemplos de API |
-| [Chat de teste](../examples/chat-streamlit/README.md) | App em Streamlit para enviar arquivos e conversar com uma base |
+| [DocMind](../frontend/README.md) | Interface web para criar pastas, enviar arquivos, perguntar e ler a wiki e o grafo |
 | [Roadmap](ROADMAP.md) | Fases, tarefas e situação atual |
 | [Requisitos](PROJECT_SPEC.md) | Casos de uso e requisitos funcionais e não funcionais |
 | [Arquitetura](ARCHITECTURE.md) | Ports, adapters, pipeline e persistência |

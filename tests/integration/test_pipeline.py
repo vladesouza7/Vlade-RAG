@@ -13,6 +13,7 @@ from vlade_rag.core.application import (
     AnswerQuery,
     CreateKnowledgeBase,
     DeleteDocument,
+    DeleteKnowledgeBase,
     GetDocument,
     GetIngestionStatus,
     ListKnowledgeBases,
@@ -20,6 +21,7 @@ from vlade_rag.core.application import (
     SubmitIngestion,
 )
 from vlade_rag.core.domain import (
+    Conflict,
     InvalidArgument,
     JobStatus,
     KnowledgeBaseConfig,
@@ -223,6 +225,63 @@ async def test_delete_document_preview_then_confirm(loaded: World) -> None:
     assert ("document.delete", "success") in actions
 
 
+async def test_delete_knowledge_base_preview_then_confirm(loaded: World) -> None:
+    """ADR-0037: the base goes with its documents, files, vectors, space and wiki pages."""
+    from vlade_rag.knowledge.wiki.memory import MemoryWikiStore
+
+    wiki = MemoryWikiStore()
+    loaded.deps.wiki_store = wiki
+    await wiki.put(loaded.admin, "vendas", "conceitos/prazo.md", "# Prazo\n")
+    repo = loaded.deps.repository
+    kb = await repo.get_knowledge_base(loaded.admin, "vendas")
+    use_case = DeleteKnowledgeBase(loaded.deps)
+
+    preview = await use_case.execute(loaded.admin, knowledge_base="vendas", confirm=False)
+    assert not preview.executed and preview.active_jobs == 0
+    assert preview.documents == 2 and preview.versions == 2 and preview.stored_objects == 2
+    assert preview.chunks > 0 and preview.embeddings == preview.chunks
+    assert preview.wiki_pages == 1
+    assert [
+        s.knowledge_base.slug for s in await ListKnowledgeBases(loaded.deps).execute(loaded.reader)
+    ] == ["vendas"]
+
+    report = await use_case.execute(loaded.admin, knowledge_base="vendas", confirm=True)
+    assert report.executed and report.documents == 2
+    assert await ListKnowledgeBases(loaded.deps).execute(loaded.admin) == []
+    with pytest.raises(NotFound):
+        await GetDocument(loaded.deps).execute(
+            loaded.reader, knowledge_base="vendas", document_id=loaded.extra["docs"]["manual.md"]
+        )
+    assert all(f"kb/{kb.id}/" not in key for key in loaded.object_keys(loaded.admin))
+    assert await wiki.list(loaded.admin, "vendas") == ()
+    spaces = {i.space.id for i in await repo.list_spaces_for_maintenance(loaded.admin)}
+    assert kb.active_embedding_space_id not in spaces
+    actions = await loaded.audit_actions(loaded.admin)
+    assert ("knowledge_base.delete", "preview") in actions
+    assert ("knowledge_base.delete", "success") in actions
+
+    # The slug is free again, and the new base starts empty.
+    await CreateKnowledgeBase(loaded.deps).execute(
+        loaded.admin, slug="vendas", name="Vendas", config=kb_config()
+    )
+    result = await Search(loaded.deps).execute(loaded.reader, knowledge_base="vendas", text="prazo")
+    assert result.results == []
+    with pytest.raises(NotFound):
+        await use_case.execute(loaded.other_admin, knowledge_base="vendas", confirm=True)
+
+
+async def test_delete_knowledge_base_waits_for_active_jobs(loaded: World) -> None:
+    await ingest(loaded, "novo.md", "# Novo\n\nUm documento ainda na fila.\n")
+    use_case = DeleteKnowledgeBase(loaded.deps)
+    preview = await use_case.execute(loaded.admin, knowledge_base="vendas", confirm=False)
+    assert preview.active_jobs == 1
+    with pytest.raises(Conflict):
+        await use_case.execute(loaded.admin, knowledge_base="vendas", confirm=True)
+    assert await loaded.drain_jobs() == 1
+    report = await use_case.execute(loaded.admin, knowledge_base="vendas", confirm=True)
+    assert report.executed and report.documents == 3
+
+
 async def test_roles_are_enforced(loaded: World) -> None:
     with pytest.raises(PermissionDenied):
         await SubmitIngestion(loaded.deps).execute(
@@ -234,6 +293,10 @@ async def test_roles_are_enforced(loaded: World) -> None:
     with pytest.raises(PermissionDenied):
         await DeleteDocument(loaded.deps).execute(
             loaded.reader, knowledge_base="vendas", document_id=doc_id, confirm=True
+        )
+    with pytest.raises(PermissionDenied):
+        await DeleteKnowledgeBase(loaded.deps).execute(
+            loaded.reader, knowledge_base="vendas", confirm=False
         )
 
 

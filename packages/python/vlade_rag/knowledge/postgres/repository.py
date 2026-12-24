@@ -21,6 +21,7 @@ from vlade_rag.core.domain import (
     EmbeddingSpaceChanged,
     KnowledgeBase,
     KnowledgeBaseConfig,
+    KnowledgeBaseDeletionReport,
     Metadata,
     MissingVectors,
     NotFound,
@@ -380,8 +381,8 @@ class PostgresKnowledgeRepository:
     ) -> KnowledgeBase:
         async with self.db.tenant(ctx) as conn:
             row = await conn.fetchrow(
-                "UPDATE knowledge_bases SET config = $3, language = $4, updated_at = now() "
-                "WHERE tenant_id = $1 AND id = $2 RETURNING *",
+                "UPDATE knowledge_bases SET config = $3, language = $4, epoch = epoch + 1, "
+                "updated_at = now() WHERE tenant_id = $1 AND id = $2 RETURNING *",
                 ctx.tenant_id,
                 kb_id,
                 config.model_dump(mode="json"),
@@ -764,3 +765,55 @@ class PostgresKnowledgeRepository:
             executed=not dry_run,
         )
         return report, keys
+
+    async def delete_knowledge_base(
+        self, ctx: TenantContext, kb_id: UUID, *, dry_run: bool
+    ) -> KnowledgeBaseDeletionReport:
+        async with self.db.tenant(ctx) as conn:
+            # FOR UPDATE: a concurrent insert that references the base waits for this
+            # transaction and then fails on its foreign key.
+            kb = await conn.fetchrow(
+                "SELECT id, slug, active_embedding_space_id FROM knowledge_bases "
+                "WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
+                ctx.tenant_id,
+                kb_id,
+            )
+            if kb is None:
+                raise NotFound("Knowledge base does not exist.")
+            counts = await conn.fetchrow(
+                "SELECT "
+                "(SELECT count(*) FROM documents WHERE knowledge_base_id = $1) AS documents, "
+                "(SELECT count(*) FROM document_versions v JOIN documents d "
+                " ON d.id = v.document_id WHERE d.knowledge_base_id = $1) AS versions, "
+                "(SELECT count(*) FROM chunks WHERE knowledge_base_id = $1) AS chunks, "
+                "(SELECT count(*) FROM chunk_embeddings e JOIN chunks c ON c.id = e.chunk_id "
+                " WHERE c.knowledge_base_id = $1) AS embeddings, "
+                "(SELECT count(*) FROM ingestion_jobs WHERE knowledge_base_id = $1 "
+                " AND status IN ('pending', 'running')) AS active_jobs",
+                kb_id,
+            )
+            if not dry_run:
+                if counts["active_jobs"]:
+                    raise Conflict(
+                        f"Knowledge base '{kb['slug']}' has {counts['active_jobs']} pending or "
+                        "running jobs. Wait until they finish and try again."
+                    )
+                # documents, versions, chunks, vectors and jobs go with ON DELETE CASCADE.
+                await conn.execute("DELETE FROM knowledge_bases WHERE id = $1", kb_id)
+                await conn.execute(
+                    "UPDATE embedding_spaces SET status = 'retired', retired_at = now() "
+                    "WHERE tenant_id = $1 AND id = $2",
+                    ctx.tenant_id,
+                    kb["active_embedding_space_id"],
+                )
+        return KnowledgeBaseDeletionReport(
+            knowledge_base_id=kb_id,
+            slug=kb["slug"],
+            documents=int(counts["documents"]),
+            versions=int(counts["versions"]),
+            chunks=int(counts["chunks"]),
+            embeddings=int(counts["embeddings"]),
+            stored_objects=int(counts["versions"]),
+            active_jobs=int(counts["active_jobs"]),
+            executed=not dry_run,
+        )

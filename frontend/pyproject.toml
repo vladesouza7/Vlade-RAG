@@ -1,0 +1,45 @@
+[project]
+name = "docmind"
+version = "1.0.0"
+description = "DocMind: web interface of the Vlade-RAG API, rendered on the server with HTMX, Alpine.js and Tailwind CSS."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "cryptography>=44",
+    "fastapi>=0.115",
+    "httpx2>=2.16.2",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.20",
+    "uvicorn[standard]>=0.32",
+]
+
+[project.scripts]
+docmind = "docmind.__main__:main"
+
+[dependency-groups]
+dev = [
+    "fonttools[woff]>=4.55",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/docmind"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]

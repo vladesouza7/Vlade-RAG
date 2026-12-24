@@ -1,0 +1,34 @@
+{#- Delete a whole folder (ADR-0037 of Vlade-RAG). Context: kb, preview (the dry run of the
+    server, or None), error. The confirmation asks for the folder name. -#}
+{% import "macros.html" as ui %}
+{% set busy = preview and preview.active_jobs > 0 %}
+{% set n = preview.will_delete if preview else {} %}
+{% set footer %}
+<button type="button" class="btn btn-ghost" @click="DocMind.closeModal()">Não, manter</button>
+{{ ui.submit('Sim, excluir a pasta', 'trash-2', variant='danger', form='delete-kb-form',
+             disabled=('typed.trim() !== name' if preview and not busy else true)) }}
+{% endset %}
+{% call ui.modal('Excluir pasta?', 'folder-minus', tone='danger', footer=footer,
+                 x_data={'typed': '', 'name': kb.name|trim}|tojson) %}
+  <p>A pasta <b class="strong">{{ kb.name }}</b> e todos os documentos dela serão apagados do servidor. Esta ação <b>não pode ser desfeita</b>.</p>
+  {% if preview %}
+  <ul class="small muted" style="margin: 0; padding-left: 1.1rem; list-style: disc">
+    <li>{{ n.documents|plural('documento', 'documentos') }}, com {{ n.versions|plural('versão', 'versões') }}</li>
+    <li>{{ n.chunks|plural('trecho indexado', 'trechos indexados') }}</li>
+    {% if n.wiki_pages %}<li>{{ n.wiki_pages|plural('página da wiki', 'páginas da wiki') }}</li>{% endif %}
+    <li>o grafo de conhecimento da pasta, se houver</li>
+  </ul>
+  {% endif %}
+  {% if busy %}
+  {{ ui.alert('Espere terminar a leitura de ' ~ (preview.active_jobs|plural('arquivo', 'arquivos')) ~ ' e abra esta janela de novo.', 'warning', 'Há arquivos em leitura.') }}
+  {% endif %}
+  <form id="delete-kb-form" method="post" action="/f/{{ quote(kb.slug) }}/delete"
+        hx-post="/f/{{ quote(kb.slug) }}/delete" hx-target="#delete-error" hx-swap="innerHTML">
+    <div id="delete-error">{% if error %}{{ ui.alert(error) }}{% endif %}</div>
+    <div class="field">
+      <label class="field-label" for="delete-kb-name">Para confirmar, digite o nome da pasta: {{ kb.name }}</label>
+      <input id="delete-kb-name" name="confirm_name" class="input" autocomplete="off" x-model="typed"
+             {% if not preview or busy %}disabled{% else %}autofocus{% endif %}>
+    </div>
+  </form>
+{% endcall %}

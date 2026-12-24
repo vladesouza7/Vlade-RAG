@@ -51,8 +51,13 @@ class SemanticCache:
         self.settings = settings
 
     @staticmethod
+    def prefix(kb_id: UUID) -> str:
+        """Prefix of every entry of the base, all epochs."""
+        return f"semsearch:{kb_id}:"
+
+    @staticmethod
     def key(kb_id: UUID, epoch: int) -> str:
-        return f"semsearch:{kb_id}:{epoch}"
+        return f"{SemanticCache.prefix(kb_id)}{epoch}"
 
     async def lookup(
         self,
