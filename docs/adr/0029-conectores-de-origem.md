@@ -33,4 +33,4 @@ Uma ingestão repetida não pode criar documentos duplicados. Um conector també
 - O conector SQL não garante que a consulta é segura no banco. Ele valida a forma da instrução. A permissão de leitura no banco é a barreira real.
 - O endpoint `POST /v1/knowledge-bases/{kb}/sources/{source}/sync` expõe a sincronização. O flow `sync_source` chama esse endpoint e começa com o gatilho desligado.
 - A suíte de contrato roda sem rede e sem serviços externos.
-- A limitação L23 da ADR-0028 continua válida para o conector de sites.
+- O conector de sites usa o mesmo download da ADR-0028. A correção da limitação L23, em 2026-12-25, também vale para esse conector.

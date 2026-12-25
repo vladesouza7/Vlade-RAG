@@ -30,3 +30,19 @@ O servidor não tem ainda política para esse download. Aceitar qualquer URL dei
 - O cliente HTTP resolve o nome uma segunda vez. A limitação L23 registra a janela de troca de DNS.
 - O tamanho do download respeita o menor valor entre `VLADE_SOURCES__MAX_BYTES` e `VLADE_LIMITS__MAX_UPLOAD_BYTES`.
 - O teste unitário cobre a lista de domínios, o endereço privado, a porta, o redirecionamento, o limite de tamanho e a chave `s3://` de outro tenant.
+
+## Atualização de 2026-12-25: endereço fixo na conexão (L23)
+
+A tarefa 5.13 resolve a limitação L23. O download resolve o nome uma vez e confere todos os endereços. Depois, o cliente HTTP conecta só a esses endereços e não resolve o nome outra vez:
+
+1. A URL da requisição leva o endereço IP no lugar do nome.
+2. O cabeçalho `Host` e o SNI do TLS levam o nome original. Assim, o servidor escolhe o site certo, e o TLS verifica o certificado para o nome.
+3. Se um endereço recusa a conexão, o download tenta o endereço seguinte da mesma lista.
+
+Essa solução não precisa de um transporte próprio. O httpx2 aceita o SNI na extensão `sni_hostname` da requisição.
+
+Consequências:
+
+- Uma segunda resposta do DNS não muda mais o destino da requisição.
+- Com um proxy do ambiente (`HTTPS_PROXY`), o download pede ao proxy o endereço IP, não o nome. Uma regra de `NO_PROXY` por nome não se aplica mais a esse download.
+- O teste unitário confere o endereço da URL, o cabeçalho `Host`, o SNI, a única resolução do nome e a troca para o endereço seguinte.

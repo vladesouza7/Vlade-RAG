@@ -52,14 +52,15 @@ O operador configura as origens `web`, `google_drive` e `sql` uma vez para o ser
 
 Isso é um problema só se o operador espera que cada origem pertença a um tenant. O ADR-0029 não define essa regra. Ação proposta: registrar a regra num ADR. Se as origens forem de um tenant, a configuração de cada origem deve dizer quais tenants podem sincronizar a origem.
 
-### 2. Janela de DNS rebinding no download
+### 2. Janela de DNS rebinding no download (corrigido)
 
 - Arquivo: `packages/python/vlade_rag/ingestion/sources/download.py`.
 - Confiança: 4 de 10.
+- Situação: corrigido em 2026-12-25.
 
-A função `_check_public` resolve o nome do host e confere os endereços IP. Depois, o httpx resolve o nome outra vez. Entre as duas resoluções, um atacante que controla o DNS de um subdomínio de um domínio permitido pode trocar o endereço por um IP interno. Esse ataque exige o controle desse DNS e uma lista de domínios permitidos ampla.
+A função `_check_public` resolvia o nome do host e conferia os endereços IP. Depois, o httpx resolvia o nome outra vez. Entre as duas resoluções, um atacante que controla o DNS de um subdomínio de um domínio permitido podia trocar o endereço por um IP interno. Esse ataque exigia o controle desse DNS e uma lista de domínios permitidos ampla.
 
-Ação proposta: conectar o httpx ao endereço IP que `_check_public` aprovou e enviar o nome original no cabeçalho `Host` e no SNI.
+Correção: a função `_resolve_public` resolve o nome uma vez e devolve os endereços conferidos. O httpx conecta a esses endereços IP e não resolve o nome outra vez. O cabeçalho `Host` e o SNI levam o nome original, e o TLS verifica o certificado para o nome. Se um endereço recusa a conexão, o download tenta o endereço seguinte. Os testes de `tests/unit/test_source_download.py` cobrem esse caso. A correção também conclui a tarefa 5.13 do roadmap e resolve a limitação L23.
 
 ### 3. A sincronização de origem confere o papel só no fim (corrigido)
 
