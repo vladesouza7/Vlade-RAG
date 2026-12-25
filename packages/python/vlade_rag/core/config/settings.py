@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -61,7 +62,37 @@ class ObjectStorageSettings(BaseModel):
     s3: S3Settings = Field(default_factory=S3Settings)
 
 
-class WebSourceSettings(BaseModel):
+_ALL_TENANTS = "*"  # same marker as vlade_rag.core.application.sources.ALL_TENANTS
+
+
+class TenantScopedSource(BaseModel):
+    """Tenants that may sync a source connector (ADR-0040).
+
+    Each entry is a tenant id (UUID) or ``*`` for every tenant. The list is empty by default, so
+    no tenant can sync the connector until the operator names one.
+    """
+
+    tenants: list[str] = Field(default_factory=list)
+
+    @field_validator("tenants")
+    @classmethod
+    def _tenant_ids(cls, value: list[str]) -> list[str]:
+        entries: list[str] = []
+        for entry in value:
+            text = entry.strip()
+            if text == _ALL_TENANTS:
+                entries.append(text)
+                continue
+            try:
+                entries.append(str(UUID(text)))
+            except ValueError:
+                raise ValueError(
+                    f"'{entry}' is not a tenant id: use the tenant UUID or '*'."
+                ) from None
+        return entries
+
+
+class WebSourceSettings(TenantScopedSource):
     """Seeds and limits of the website connector (ADR-0029)."""
 
     seeds: list[str] = Field(default_factory=list)
@@ -69,7 +100,7 @@ class WebSourceSettings(BaseModel):
     max_depth: int = Field(default=2, ge=0)
 
 
-class GoogleDriveSourceSettings(BaseModel):
+class GoogleDriveSourceSettings(TenantScopedSource):
     """OAuth token and folder of the Drive connector (ADR-0029)."""
 
     access_token: SecretStr | None = None
@@ -83,7 +114,7 @@ class GoogleDriveSourceSettings(BaseModel):
         return None if value in ("", None) else value
 
 
-class SqlSourceSettings(BaseModel):
+class SqlSourceSettings(TenantScopedSource):
     """Connection and query of the external SQL connector (ADR-0029)."""
 
     url: SecretStr | None = None

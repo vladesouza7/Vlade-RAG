@@ -316,6 +316,11 @@ def test_sync_source_routes_a_connector_to_ingestion(api: Api) -> None:
         "/v1/knowledge-bases/trocas/sources/nope/sync", json=body, headers=api.admin
     )
     assert missing.status_code == 422
+    # Without a tenant list, no tenant can sync the connector (ADR-0040).
+    closed = api.client.post(url, json=body, headers=api.admin)
+    assert closed.status_code == 422
+    assert closed.json()["detail"] == missing.json()["detail"].replace("nope", "one")
+    api.runtime.deps.document_source_tenants = {"one": frozenset({"*"})}
     started = api.client.post(url, json=body, headers=api.admin)
     assert started.status_code == 200, started.text
     assert started.json()["ingested"] == 1

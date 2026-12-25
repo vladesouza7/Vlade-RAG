@@ -50,6 +50,7 @@ cp .env.example .env
 | `DOCMIND_SECRET_KEY`, `DOCMIND_COOKIE_SECURE`, `VLADE_DOCMIND_BIND`, `VLADE_DOCMIND_HOST_PORT`, `DOCMIND_GRAPH_*` | Configuram o DocMind, a interface web (ADR-0038). Defina `DOCMIND_SECRET_KEY` com 16 caracteres ou mais |
 | `VLADE_SOURCES__ALLOWED_DOMAINS` | Domínios permitidos para `https://` e para o conector de sites (ADR-0028) |
 | `VLADE_SOURCES__WEB__SEEDS`, `VLADE_SOURCES__GOOGLE_DRIVE__ACCESS_TOKEN`, `VLADE_SOURCES__SQL__URL` | Ligam os conectores de origem (ADR-0029) |
+| `VLADE_SOURCES__WEB__TENANTS`, `VLADE_SOURCES__GOOGLE_DRIVE__TENANTS`, `VLADE_SOURCES__SQL__TENANTS` | Dizem quais tenants podem sincronizar cada conector: ids (UUID) de tenant, ou `*` para todos. Sem a lista, nenhum tenant sincroniza o conector (ADR-0040) |
 | `VLADE_CACHE__SEMANTIC__*` | Ligam e ajustam o cache semântico de consultas (ADR-0030) |
 | `VLADE_GRAPH_DB_PASSWORD` e `VLADE_GRAPH__DATABASE_URL` | Criam e ligam a base do grafo de conhecimento (ADR-0032). Defina a senha antes do primeiro `up` |
 | `VLADE_WIKI__ENABLED` e `VLADE_WIKI__MAX_SOURCES` | Ligam e ajustam a LLM-Wiki na API e no MCP (ADR-0033). No Compose, as páginas ficam no volume `wikidata` |
