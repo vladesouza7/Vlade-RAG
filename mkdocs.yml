@@ -65,6 +65,7 @@ nav:
   - Operação:
       - operacao/README.md
       - operacao/implantacao.md
+      - operacao/revisao-de-seguranca-2026-12.md
   - Referência:
       - referencia/VLADE-RAG.original.md
 
