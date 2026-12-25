@@ -1015,7 +1015,7 @@ Três adapters implementam `DocumentSource` (ADR-0029). O `Runtime` guarda os co
 | `google_drive` | `GoogleDriveSource` | `VLADE_SOURCES__GOOGLE_DRIVE__ACCESS_TOKEN`, `__FOLDER_ID` | Lista arquivos da pasta e baixa cada arquivo pela API Drive v3 |
 | `sql` | `SqlSource` | `VLADE_SOURCES__SQL__URL`, `__QUERY` | Lê as linhas de uma instrução `SELECT` em um banco externo e transforma cada linha em documento JSON |
 
-O caso de uso `SyncSource` lista os itens de um conector e chama `SubmitIngestion` para cada um. Ele conta só os documentos novos. O `external_id` do item evita duplicatas em uma segunda execução. O conector de sites reusa as regras da ADR-0028: domínios permitidos, porta 443, sem redirecionamento, sem endereço privado e limite de tamanho. O conector SQL exige uma única instrução `SELECT`, `WITH` ou `VALUES` e uma conta de banco somente leitura.
+O caso de uso `SyncSource` exige o papel `writer` antes de ler o conector. Depois, ele lista os itens do conector e chama `SubmitIngestion` para cada um. Ele conta só os documentos novos. O `external_id` do item evita duplicatas em uma segunda execução. O conector de sites reusa as regras da ADR-0028: domínios permitidos, porta 443, sem redirecionamento, sem endereço privado e limite de tamanho. O conector SQL exige uma única instrução `SELECT`, `WITH` ou `VALUES` e uma conta de banco somente leitura.
 
 ## 11. Pipeline de consulta
 
@@ -1241,7 +1241,7 @@ Prefixo `/v1`. O cabeçalho `Authorization: Bearer <credencial>` autentica. A cr
 | `POST` | `/v1/knowledge-bases/{kb}/wiki/synthesize` | `SynthesizeWikiPage`. Corpo: `subject` e `path` opcional. Cria uma página com citações a partir dos documentos da base |
 | `POST` | `/v1/knowledge-bases/{kb}/query` | `AnswerQuery`. Corpo: `question`, `top_k`, `filters`, `language` (`pt`, `pt-BR` ou `en`) e `stream`. Com `"stream": true`, devolve Server-Sent Events |
 | `POST` | `/v1/knowledge-bases/{kb}/reindex` | `ReindexKnowledgeBase` |
-| `POST` | `/v1/knowledge-bases/{kb}/sources/{source}/sync` | `SyncSource` |
+| `POST` | `/v1/knowledge-bases/{kb}/sources/{source}/sync` | `SyncSource`. Exige o papel `writer` |
 | `POST` | `/v1/evaluations` | `RunEvaluation` |
 | `GET` | `/v1/jobs/{id}` | `GetIngestionStatus` |
 | `GET` | `/v1/me` | Sem caso de uso. Devolve o tenant, o principal e os papéis da credencial (`admin` inclui `writer`, e `writer` inclui `reader`). Um cliente usa a rota para esconder as ações que os papéis não permitem |
