@@ -2,14 +2,23 @@
 
 from __future__ import annotations
 
+import asyncio
+import socket
 from types import SimpleNamespace
-from typing import Any, ClassVar
+from typing import Any
 from uuid import uuid4
 
+import httpx2
 import pytest
 
 from vlade_rag.core.application.deps import Limits, SourcePolicy
-from vlade_rag.core.domain import InvalidArgument, QuotaExceeded, Role, TenantContext
+from vlade_rag.core.domain import (
+    InvalidArgument,
+    ProviderUnavailable,
+    QuotaExceeded,
+    Role,
+    TenantContext,
+)
 from vlade_rag.ingestion.sources import download as sources
 
 
@@ -73,58 +82,121 @@ async def test_https_refuses_another_port() -> None:
         await sources.read_source(deps(("example.com",)), ctx(), "https://example.com:8443/a.md")
 
 
-class _Response:
-    is_redirect = False
-    status_code = 200
-    headers: ClassVar[dict[str, str]] = {"content-type": "text/markdown; charset=utf-8"}
-
-    async def aiter_bytes(self) -> Any:
-        yield b"abc"
-        yield b"def"
+PUBLIC_V4 = "93.184.216.34"
+PUBLIC_V6 = "2606:2800:220:1:248:1893:25c8:1946"
 
 
-class _Stream:
-    async def __aenter__(self) -> _Response:
-        return _Response()
+class _Server:
+    """A mock transport that records each request and can refuse some addresses."""
 
-    async def __aexit__(self, *args: Any) -> None:
-        return None
+    def __init__(self, refuse: tuple[str, ...] = (), status: int = 200) -> None:
+        self.refuse = refuse
+        self.status = status
+        self.requests: list[httpx2.Request] = []
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        if request.url.host in self.refuse:
+            raise httpx2.ConnectError("connection refused", request=request)
+        return httpx2.Response(
+            self.status,
+            headers={"content-type": "text/markdown; charset=utf-8"},
+            content=b"abcdef",
+        )
 
 
-class _Client:
-    def __init__(self, **kwargs: Any) -> None:
-        self.kwargs = kwargs
+def _serve(monkeypatch: pytest.MonkeyPatch, server: _Server) -> None:
+    real = httpx2.AsyncClient
 
-    async def __aenter__(self) -> _Client:
-        return self
+    def client(**kwargs: Any) -> httpx2.AsyncClient:
+        return real(transport=httpx2.MockTransport(server), **kwargs)
 
-    async def __aexit__(self, *args: Any) -> None:
-        return None
+    monkeypatch.setattr(sources.httpx2, "AsyncClient", client)
 
-    def stream(self, method: str, uri: str) -> _Stream:
-        return _Stream()
+
+def _resolve(monkeypatch: pytest.MonkeyPatch, *answers: tuple[str, ...]) -> list[str]:
+    """Make each DNS lookup return the next answer. Return the names looked up."""
+    lookups: list[str] = []
+
+    async def getaddrinfo(host: str, port: int, **kwargs: Any) -> list[Any]:
+        lookups.append(host)
+        answer = answers[min(len(lookups), len(answers)) - 1]
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in answer]
+
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(loop, "getaddrinfo", getaddrinfo)
+    return lookups
 
 
 @pytest.mark.anyio
 async def test_https_download(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sources.httpx2, "AsyncClient", _Client)
-
-    async def public(host: str) -> None:
-        return None
-
-    monkeypatch.setattr(sources, "_check_public", public)
-    content = await sources.read_source(deps(("example.com",)), ctx(), "https://example.com/a.md")
+    server = _Server()
+    _serve(monkeypatch, server)
+    _resolve(monkeypatch, (PUBLIC_V4,))
+    content = await sources.read_source(
+        deps(("example.com",)), ctx(), "https://docs.example.com/a.md?v=1"
+    )
     assert content.data == b"abcdef" and content.mime_type == "text/markdown"
+    (request,) = server.requests
+    assert str(request.url) == f"https://{PUBLIC_V4}/a.md?v=1"
+    assert request.headers["host"] == "docs.example.com"
+    assert request.extensions["sni_hostname"] == "docs.example.com"
+
+
+@pytest.mark.anyio
+async def test_https_connects_to_the_checked_address_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DNS rebinding: a second answer with an internal address never reaches the client."""
+    server = _Server()
+    _serve(monkeypatch, server)
+    lookups = _resolve(monkeypatch, (PUBLIC_V4,), ("127.0.0.1",))
+    await sources.read_source(deps(("example.com",)), ctx(), "https://example.com/a.md")
+    assert lookups == ["example.com"]
+    assert [request.url.host for request in server.requests] == [PUBLIC_V4]
+
+
+@pytest.mark.anyio
+async def test_https_tries_the_next_checked_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    server = _Server(refuse=(PUBLIC_V6,))
+    _serve(monkeypatch, server)
+    _resolve(monkeypatch, (PUBLIC_V6, PUBLIC_V6, PUBLIC_V4))
+    content = await sources.read_source(deps(("example.com",)), ctx(), "https://example.com/a.md")
+    assert content.data == b"abcdef"
+    assert [request.url.host for request in server.requests] == [PUBLIC_V6, PUBLIC_V4]
+    assert server.requests[0].url.netloc == f"[{PUBLIC_V6}]".encode()
+
+
+@pytest.mark.anyio
+async def test_https_unreachable_when_no_address_connects(monkeypatch: pytest.MonkeyPatch) -> None:
+    _serve(monkeypatch, _Server(refuse=(PUBLIC_V4,)))
+    _resolve(monkeypatch, (PUBLIC_V4,))
+    with pytest.raises(ProviderUnavailable, match="not reachable"):
+        await sources.read_source(deps(("example.com",)), ctx(), "https://example.com/a.md")
+
+
+@pytest.mark.anyio
+async def test_https_refuses_a_host_with_one_private_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server = _Server()
+    _serve(monkeypatch, server)
+    _resolve(monkeypatch, (PUBLIC_V4, "10.0.0.5"))
+    with pytest.raises(InvalidArgument, match="private or link-local"):
+        await sources.read_source(deps(("example.com",)), ctx(), "https://example.com/a.md")
+    assert server.requests == []
+
+
+@pytest.mark.anyio
+async def test_https_refuses_a_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    _serve(monkeypatch, _Server(status=302))
+    _resolve(monkeypatch, (PUBLIC_V4,))
+    with pytest.raises(InvalidArgument, match="must not redirect"):
+        await sources.read_source(deps(("example.com",)), ctx(), "https://example.com/a.md")
 
 
 @pytest.mark.anyio
 async def test_https_size_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sources.httpx2, "AsyncClient", _Client)
-
-    async def public(host: str) -> None:
-        return None
-
-    monkeypatch.setattr(sources, "_check_public", public)
+    _serve(monkeypatch, _Server())
+    _resolve(monkeypatch, (PUBLIC_V4,))
     with pytest.raises(QuotaExceeded):
         await sources.read_source(
             deps(("example.com",), max_bytes=4), ctx(), "https://example.com/a.md"

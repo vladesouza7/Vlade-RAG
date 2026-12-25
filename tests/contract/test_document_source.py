@@ -37,41 +37,23 @@ def make_ctx() -> TenantContext:
     return TenantContext(uuid7(), uuid7(), frozenset({Role.ADMIN}), "library")
 
 
-class _WebResponse:
-    def __init__(self, body: bytes, mime: str) -> None:
-        self.is_redirect = False
-        self.status_code = 200
-        self.headers = {"content-type": mime}
-        self._body = body
-
-    async def aiter_bytes(self) -> AsyncIterator[bytes]:
-        yield self._body
+def _web_transport(request: httpx2.Request) -> httpx2.Response:
+    if request.url.path.endswith("index.html"):
+        body = HTML
+    else:
+        body = b"<html><title>Segundo</title></html>"
+    return httpx2.Response(200, content=body, headers={"content-type": "text/html; charset=utf-8"})
 
 
-class _WebStream:
-    def __init__(self, response: _WebResponse) -> None:
-        self._response = response
-
-    async def __aenter__(self) -> _WebResponse:
-        return self._response
-
-    async def __aexit__(self, *args: object) -> None:
-        return None
+_RealAsyncClient = httpx2.AsyncClient
 
 
-class _WebClient:
-    def __init__(self, **kwargs: object) -> None:
-        self.kwargs = kwargs
+def _web_client(**kwargs: Any) -> httpx2.AsyncClient:
+    return _RealAsyncClient(transport=httpx2.MockTransport(_web_transport), **kwargs)
 
-    async def __aenter__(self) -> _WebClient:
-        return self
 
-    async def __aexit__(self, *args: object) -> None:
-        return None
-
-    def stream(self, method: str, uri: str, **kwargs: object) -> _WebStream:
-        body = HTML if uri.endswith("index.html") else b"<html><title>Segundo</title></html>"
-        return _WebStream(_WebResponse(body, "text/html; charset=utf-8"))
+async def _public_address(host: str) -> tuple[str, ...]:
+    return ("93.184.216.34",)
 
 
 def _drive_transport(request: httpx2.Request) -> httpx2.Response:
@@ -125,7 +107,8 @@ async def source(
             audit_log=mem.audit_log,
             sources=SourcePolicy(allowed_domains=("example.com",)),
         )
-        monkeypatch.setattr(download.httpx2, "AsyncClient", _WebClient)
+        monkeypatch.setattr(download.httpx2, "AsyncClient", _web_client)
+        monkeypatch.setattr(download, "_resolve_public", _public_address)
         yield (
             WebSource(deps, ["https://example.com/index.html"], max_pages=2),
             {
