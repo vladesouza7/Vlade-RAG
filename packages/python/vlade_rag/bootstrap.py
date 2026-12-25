@@ -7,6 +7,7 @@ one ``Runtime`` per process and close it at shutdown.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -43,6 +44,8 @@ from vlade_rag.ingestion.parsers.basic import basic_parsers
 from vlade_rag.orchestration import answer_engines
 from vlade_rag.retrieval.fusion import RRFFusion
 from vlade_rag.retrieval.transform import Mode
+
+logger = logging.getLogger(__name__)
 
 Closer = Callable[[], Awaitable[None]]
 
@@ -484,6 +487,22 @@ async def build_runtime(
         document_sources["sql"] = sql_source
         closers.append(sql_source.close)
     deps.document_sources = document_sources
+    connector_settings = {
+        "web": sources_config.web,
+        "google_drive": sources_config.google_drive,
+        "sql": sources_config.sql,
+    }
+    deps.document_source_tenants = {
+        name: frozenset(connector_settings[name].tenants) for name in document_sources
+    }
+    for name, allowed in deps.document_source_tenants.items():
+        if not allowed:
+            logger.warning(
+                "Source connector '%s' has no tenants, so no tenant can sync it. "
+                "Set VLADE_SOURCES__%s__TENANTS to tenant ids or '*' (ADR-0040).",
+                name,
+                name.upper(),
+            )
 
     semantic = settings.cache.semantic
     deps.semantic_cache = SemanticCache(

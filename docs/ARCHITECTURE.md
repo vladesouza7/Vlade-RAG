@@ -833,10 +833,13 @@ VLADE_SOURCES__TIMEOUT=30.0
 VLADE_SOURCES__WEB__SEEDS=["https://docs.exemplo.com"] # conector de sites (ADR-0029)
 VLADE_SOURCES__WEB__MAX_PAGES=50
 VLADE_SOURCES__WEB__MAX_DEPTH=2
+VLADE_SOURCES__WEB__TENANTS=["*"]                      # tenants que sincronizam o conector (ADR-0040)
 VLADE_SOURCES__GOOGLE_DRIVE__ACCESS_TOKEN=***           # token OAuth de acesso
 VLADE_SOURCES__GOOGLE_DRIVE__FOLDER_ID=root
+VLADE_SOURCES__GOOGLE_DRIVE__TENANTS=["<uuid-do-tenant>"]
 VLADE_SOURCES__SQL__URL=postgresql+asyncpg://***        # banco externo de leitura
 VLADE_SOURCES__SQL__QUERY=SELECT id, title FROM documentos
+VLADE_SOURCES__SQL__TENANTS=["<uuid-do-tenant>"]
 VLADE_CACHE__URL=redis://valkey:6379/0           # Valkey ou Redis. Sem URL, o cache e o limite ficam no processo
 VLADE_CACHE__SEMANTIC__ENABLED=true              # cache semântico de consultas (ADR-0030)
 VLADE_CACHE__SEMANTIC__THRESHOLD=0.98
@@ -1015,7 +1018,9 @@ Três adapters implementam `DocumentSource` (ADR-0029). O `Runtime` guarda os co
 | `google_drive` | `GoogleDriveSource` | `VLADE_SOURCES__GOOGLE_DRIVE__ACCESS_TOKEN`, `__FOLDER_ID` | Lista arquivos da pasta e baixa cada arquivo pela API Drive v3 |
 | `sql` | `SqlSource` | `VLADE_SOURCES__SQL__URL`, `__QUERY` | Lê as linhas de uma instrução `SELECT` em um banco externo e transforma cada linha em documento JSON |
 
-O caso de uso `SyncSource` exige o papel `writer` antes de ler o conector. Depois, ele lista os itens do conector e chama `SubmitIngestion` para cada um. Ele conta só os documentos novos. O `external_id` do item evita duplicatas em uma segunda execução. O conector de sites reusa as regras da ADR-0028: domínios permitidos, porta 443, sem redirecionamento, sem endereço privado e limite de tamanho. O conector SQL exige uma única instrução `SELECT`, `WITH` ou `VALUES` e uma conta de banco somente leitura.
+Cada conector tem uma lista de tenants que podem sincronizar o conector (ADR-0040): `VLADE_SOURCES__WEB__TENANTS`, `VLADE_SOURCES__GOOGLE_DRIVE__TENANTS` e `VLADE_SOURCES__SQL__TENANTS`. Cada item é o id (UUID) de um tenant, ou `*` para todos os tenants. A lista é vazia por padrão, e nenhum tenant sincroniza um conector com a lista vazia. O `Runtime` guarda as listas em `deps.document_source_tenants`.
+
+O caso de uso `SyncSource` exige o papel `writer` antes de ler o conector. Depois, ele confere se o tenant está na lista do conector. Um tenant fora da lista recebe o mesmo erro que recebe para um conector que não existe. Depois, ele lista os itens do conector e chama `SubmitIngestion` para cada um. Ele conta só os documentos novos. O `external_id` do item evita duplicatas em uma segunda execução. O conector de sites reusa as regras da ADR-0028: domínios permitidos, porta 443, sem redirecionamento, sem endereço privado e limite de tamanho. O conector SQL exige uma única instrução `SELECT`, `WITH` ou `VALUES` e uma conta de banco somente leitura.
 
 ## 11. Pipeline de consulta
 

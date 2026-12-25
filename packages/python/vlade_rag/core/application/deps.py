@@ -136,6 +136,9 @@ class Dependencies:
     sources: SourcePolicy = field(default_factory=SourcePolicy)
     # Connectors of task 5.2, keyed by name. Empty by default: no source is active.
     document_sources: Mapping[str, DocumentSource] = field(default_factory=dict)
+    # Tenant ids (or "*") that may sync each connector (ADR-0040). A connector without an entry
+    # here, or with an empty set, cannot be synced by any tenant.
+    document_source_tenants: Mapping[str, frozenset[str]] = field(default_factory=dict)
     # Evaluation needs the registry of datasets and a worker runner. Both are wired in bootstrap.
     evaluation_datasets: EvaluationDatasets | None = None
     evaluation_runner: EvaluationRunner | None = None

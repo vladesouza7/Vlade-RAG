@@ -32,7 +32,7 @@ Cada arquivo registra uma decisão. Um ADR aceito não muda. Para mudar uma deci
 | [0026](0026-arize-phoenix-no-lugar-do-langfuse.md) | Arize Phoenix no lugar do Langfuse (substitui os itens 2 e 5 do ADR-0015) | Aceito | D10 |
 | [0027](0027-reindexacao-sem-parada.md) | Reindexação sem parada | Aceito | — |
 | [0028](0028-download-de-uri-de-origem.md) | Download de URI de origem | Aceito | — |
-| [0029](0029-conectores-de-origem.md) | Conectores de origem: sites, Google Drive e bancos SQL | Aceito | — |
+| [0029](0029-conectores-de-origem.md) | Conectores de origem: sites, Google Drive e bancos SQL | Aceito. Item 6 complementado pelo ADR-0040 | — |
 | [0030](0030-cache-semantico.md) | Cache semântico de consultas | Aceito | — |
 | [0031](0031-oidc-oauth21.md) | OIDC e OAuth 2.1 na API e no MCP | Aceito | — |
 | [0032](0032-grafo-de-conhecimento-com-lightrag.md) | Grafo de conhecimento com LightRAG | Aceito | — |
@@ -43,6 +43,7 @@ Cada arquivo registra uma decisão. Um ADR aceito não muda. Para mudar uma deci
 | [0037](0037-exclusao-de-base-de-conhecimento.md) | Exclusão de uma base de conhecimento | Aceito | — |
 | [0038](0038-interface-web-docmind-htmx.md) | Interface web DocMind com HTMX, Alpine.js e Tailwind CSS | Aceito | — |
 | [0039](0039-ligar-o-grafo-numa-base-existente.md) | Ligar e desligar o grafo numa base que já existe | Aceito | — |
+| [0040](0040-conectores-de-origem-por-tenant.md) | Lista de tenants de cada conector de origem | Aceito | — |
 
 ## Modelo
 

@@ -66,6 +66,25 @@ def test_source_connectors_are_off_by_default() -> None:
     assert sources.web.seeds == []
     assert sources.google_drive.access_token is None
     assert sources.sql.url is None
+    # No tenant may sync a connector until the operator names one (ADR-0040).
+    assert sources.web.tenants == sources.google_drive.tenants == sources.sql.tenants == []
+
+
+def test_source_tenants_accept_tenant_ids_and_the_wildcard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tenant = "0190D1A2-7B3C-7DEF-8123-456789ABCDEF"
+    monkeypatch.setenv("VLADE_SOURCES__SQL__TENANTS", f'[" {tenant} ", "*"]')
+    assert Settings().sources.sql.tenants == [tenant.lower(), "*"]
+
+
+@pytest.mark.parametrize("entry", ["acme", "all", ""])
+def test_source_tenants_refuse_a_name_that_is_not_a_tenant_id(
+    monkeypatch: pytest.MonkeyPatch, entry: str
+) -> None:
+    monkeypatch.setenv("VLADE_SOURCES__WEB__TENANTS", f'["{entry}"]')
+    with pytest.raises(ValidationError, match="not a tenant id"):
+        Settings()
 
 
 def test_source_connector_settings(monkeypatch: pytest.MonkeyPatch) -> None:

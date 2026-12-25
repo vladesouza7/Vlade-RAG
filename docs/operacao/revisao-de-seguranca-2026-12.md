@@ -43,14 +43,15 @@ A revisão leu estas partes:
 
 A revisão não confirmou estes pontos como vulnerabilidades. A revisão registra os pontos para uma decisão futura.
 
-### 1. Os conectores de origem valem para o servidor inteiro
+### 1. Os conectores de origem valem para o servidor inteiro (corrigido)
 
-- Arquivos: `packages/python/vlade_rag/core/application/sources.py` e `packages/python/vlade_rag/bootstrap.py`, linhas 453 a 486.
+- Arquivos: `packages/python/vlade_rag/core/application/sources.py` e `packages/python/vlade_rag/bootstrap.py`.
 - Confiança: 5 de 10.
+- Situação: corrigido em 2026-12-25.
 
-O operador configura as origens `web`, `google_drive` e `sql` uma vez para o servidor inteiro. Um usuário com o papel `writer` de qualquer tenant pode chamar `POST /v1/knowledge-bases/{kb}/sources/{source}/sync`. Assim, o conteúdo da pasta do Google Drive ou das linhas SQL do operador entra na base desse usuário, e o usuário pode ler esse conteúdo.
+O operador configura as origens `web`, `google_drive` e `sql` uma vez para o servidor inteiro. Um usuário com o papel `writer` de qualquer tenant podia chamar `POST /v1/knowledge-bases/{kb}/sources/{source}/sync`. Assim, o conteúdo da pasta do Google Drive ou das linhas SQL do operador entrava na base desse usuário, e o usuário podia ler esse conteúdo.
 
-Isso é um problema só se o operador espera que cada origem pertença a um tenant. O ADR-0029 não define essa regra. Ação proposta: registrar a regra num ADR. Se as origens forem de um tenant, a configuração de cada origem deve dizer quais tenants podem sincronizar a origem.
+Correção: o ADR-0040 registra a regra. Cada conector tem uma lista de tenants em `VLADE_SOURCES__<CONECTOR>__TENANTS`, com ids (UUID) de tenant ou `*` para todos. A lista é vazia por padrão, e nenhum tenant sincroniza um conector com a lista vazia. O `SyncSource` confere a lista antes de ler o conector. Um tenant fora da lista recebe o mesmo erro que recebe para um conector que não existe. Os testes de `tests/unit/test_sync_source.py` cobrem esse caso.
 
 ### 2. Janela de DNS rebinding no download (corrigido)
 
