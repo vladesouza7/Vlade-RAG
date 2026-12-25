@@ -8,7 +8,13 @@ import pytest
 
 from tests.conftest import World
 from vlade_rag.core.application import CreateKnowledgeBase, SyncSource
-from vlade_rag.core.domain import KnowledgeBaseConfig, RawDocument, SourceItem, TenantContext
+from vlade_rag.core.domain import (
+    KnowledgeBaseConfig,
+    PermissionDenied,
+    RawDocument,
+    SourceItem,
+    TenantContext,
+)
 from vlade_rag.core.domain.kb_config import EmbeddingsConfig
 
 
@@ -20,12 +26,15 @@ class FakeSource:
             SourceItem("fake://1", "um.md", "text/markdown", "ext-1", {"n": 1}),
             SourceItem("fake://2", "dois.md", "text/markdown", "ext-2", {"n": 2}),
         )
+        self.calls: list[str] = []
 
     async def list_items(self, ctx: TenantContext, cursor: str | None) -> AsyncIterator[SourceItem]:
+        self.calls.append("list_items")
         for item in self.items:
             yield item
 
     async def fetch(self, ctx: TenantContext, item: SourceItem) -> RawDocument:
+        self.calls.append(f"fetch {item.uri}")
         return RawDocument(
             filename=item.filename,
             mime_type=item.mime_type or "text/markdown",
@@ -74,6 +83,22 @@ async def test_configured_connectors_are_wired(monkeypatch: pytest.MonkeyPatch) 
         assert set(runtime.deps.document_sources) == {"web", "google_drive", "sql"}
     finally:
         await runtime.aclose()
+
+
+@pytest.mark.anyio
+async def test_a_reader_cannot_sync_and_the_source_is_not_read(world: World) -> None:
+    config = KnowledgeBaseConfig(embeddings=EmbeddingsConfig(provider="h", model="h", dimension=64))
+    await CreateKnowledgeBase(world.deps).execute(world.admin, slug="kb", name="KB", config=config)
+    source = FakeSource()
+    world.deps.document_sources = {"fake": source}  # type: ignore[assignment]
+
+    with pytest.raises(PermissionDenied):
+        await SyncSource(world.deps).execute(world.reader, source="fake", knowledge_base="kb")
+    # The role check comes first: the server neither lists nor downloads the source.
+    assert source.calls == []
+    # A reader also cannot tell which sources the server has.
+    with pytest.raises(PermissionDenied):
+        await SyncSource(world.deps).execute(world.reader, source="missing", knowledge_base="kb")
 
 
 @pytest.mark.anyio

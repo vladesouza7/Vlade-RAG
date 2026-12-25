@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from vlade_rag.core.application.deps import Dependencies
 from vlade_rag.core.application.ingestion import SubmitIngestion
-from vlade_rag.core.domain import InvalidArgument, TenantContext
+from vlade_rag.core.domain import InvalidArgument, Role, TenantContext
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +35,9 @@ class SyncSource:
         cursor: str | None = None,
         limit: int | None = None,
     ) -> SyncResult:
+        # Check the role before the connector runs: SubmitIngestion checks it too, but only after
+        # the server has listed the source and downloaded the first item.
+        ctx.require(Role.WRITER)
         adapter = self.deps.document_sources.get(source)
         if adapter is None:
             raise InvalidArgument(f"The source '{source}' is not configured on this server.")

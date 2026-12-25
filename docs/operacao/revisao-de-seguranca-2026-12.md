@@ -61,14 +61,15 @@ A função `_check_public` resolve o nome do host e confere os endereços IP. De
 
 Ação proposta: conectar o httpx ao endereço IP que `_check_public` aprovou e enviar o nome original no cabeçalho `Host` e no SNI.
 
-### 3. A sincronização de origem confere o papel só no fim
+### 3. A sincronização de origem confere o papel só no fim (corrigido)
 
 - Arquivo: `packages/python/vlade_rag/core/application/sources.py`.
 - Impacto: baixo.
+- Situação: corrigido em 2026-12-25.
 
-O caso de uso `SyncSource` não confere o papel do usuário no início. Com uma chave `reader`, o servidor lista a origem e busca o primeiro item. Só então o `SubmitIngestion` recusa o pedido, porque exige o papel `writer`. Nenhum dado volta para o usuário.
+O caso de uso `SyncSource` não conferia o papel do usuário no início. Com uma chave `reader`, o servidor listava a origem e baixava o primeiro item. Só então o `SubmitIngestion` recusava o pedido, porque exige o papel `writer`. Nenhum dado voltava para o usuário.
 
-Ação proposta: chamar `ctx.require(Role.WRITER)` no início do `SyncSource`.
+Correção: o `SyncSource` agora chama `ctx.require(Role.WRITER)` antes de procurar a origem. Com uma chave `reader`, o servidor recusa o pedido sem ler a origem, e o usuário não descobre quais origens o servidor tem. O teste `test_a_reader_cannot_sync_and_the_source_is_not_read` (`tests/unit/test_sync_source.py`) cobre esse caso.
 
 ## Próxima revisão
 
